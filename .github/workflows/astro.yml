@@ -216,7 +216,7 @@ jobs:
           echo "site/latest -> $BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Dev's registry build. Builds only: the checks ran on this commit in `check`,
-  # and registry data's known gaps (no tree.json, coverage; #252) would fail them.
+  # and registry data's known gaps (coverage; #252) would fail them.
   dev:
     needs: check
     if: inputs.ref == '' && github.event_name != 'pull_request'

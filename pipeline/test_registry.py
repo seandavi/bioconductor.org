@@ -24,15 +24,29 @@ class Write(unittest.TestCase):
         os.makedirs(os.path.join(out, "3.23", "bioc"))  # left by a snapshot run
         os.makedirs(os.path.join(out, "site"))
         fetch = lambda v, r: {} if r == "data/annotation" else {f"{r}-pkg": {"Package": "x", "Version": v}}
-        write(repo, out, fetch)
+        tree = lambda v: [{"data": f"Software {v}", "attr": {"packageList": "x"}}]
+        write(repo, out, fetch, tree)
         self.assertEqual(sorted(os.listdir(out)), ["3.24", "3.25", "site"])
         self.assertFalse(os.path.exists(os.path.join(out, "3.25", "data", "annotation")))
         with open(os.path.join(out, "3.25", "workflows", "packages.json")) as fh:
             self.assertEqual(json.load(fh), {"workflows-pkg": {"Package": "x", "Version": "3.25", "biocViews": ["Workflow"]}})
         with open(os.path.join(out, "3.24", "books", "packages.json")) as fh:  # its own repository, not bioc
             self.assertEqual(json.load(fh)["books-pkg"]["biocViews"], ["Software"])
+        with open(os.path.join(out, "3.25", "tree.json")) as fh:  # where the snapshot puts it
+            self.assertEqual(json.load(fh), tree("3.25"))
         with open(os.path.join(out, "3.24", "provenance.json")) as fh:
             self.assertEqual(json.load(fh)["r_version"], "4.6")
+
+    def test_a_failed_tree_fetch_fails_the_build(self):
+        repo = tempfile.mkdtemp()
+        with open(os.path.join(repo, "config.yaml"), "w") as fh:
+            fh.write('release_version: "3.24"\ndevel_version: "3.25"\n'
+                     'r_version_associated_with_release: "4.6.0"\nr_version_associated_with_devel: "4.7.0"\n')
+
+        def tree(v):
+            raise OSError("HTTP Error 404")
+        with self.assertRaises(OSError):
+            write(repo, os.path.join(repo, "data"), lambda v, r: {"p": {"Package": "p"}}, tree)
 
 
 if __name__ == "__main__":
