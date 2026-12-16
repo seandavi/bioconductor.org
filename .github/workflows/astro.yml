@@ -11,6 +11,11 @@
 # repository variable PUBLISH_LATEST is 'true'; otherwise builds land beside
 # production to be compared with it. The edge decides what is served.
 #
+# Dev (dev.bioconductor.org, seandavi/bioc-infrastructure#307): every published
+# build also goes to the bioc-web bucket and moves its site/dev pointer, with a
+# credential that can write bioc-web only. A dispatch from any other branch
+# publishes to dev alone, to try a change there before it reaches astro.
+#
 # sync.yml (#445) also calls this workflow with `ref` to check a devel merge
 # before pushing it. Those calls only check: every publish step is skipped.
 name: astro
@@ -46,6 +51,7 @@ env:
   AWS_MAX_ATTEMPTS: "10"
   AWS_RETRY_MODE: adaptive
   EP: --endpoint-url ${{ secrets.R2_ENDPOINT }}
+  WEB_KEY_ID: ${{ secrets.R2_WEB_ACCESS_KEY_ID }}
 
 jobs:
   check:
@@ -203,3 +209,20 @@ jobs:
         run: |
           echo -n "$BUILD_ID" | aws s3 cp $EP - s3://bioc-site/site/latest
           echo "site/latest -> $BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # Dev. Last, after production's steps, and unable to touch them: this
+      # credential is scoped to bioc-web. A failure here leaves production as
+      # published and shows as a failed step.
+      - name: Publish to dev (bioc-web) and point site/dev at it
+        if: inputs.ref == '' && env.WEB_KEY_ID != '' && github.event_name != 'pull_request'
+        continue-on-error: true
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_WEB_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_WEB_SECRET_ACCESS_KEY }}
+        run: |
+          aws configure set default.s3.max_concurrent_requests 100
+          DEST="s3://bioc-web/site/$BUILD_ID"
+          aws s3 sync $EP --no-progress "$RUNNER_TEMP/dist" "$DEST" ||
+            aws s3 sync $EP --no-progress "$RUNNER_TEMP/dist" "$DEST"
+          echo -n "$BUILD_ID" | aws s3 cp $EP - s3://bioc-web/site/dev
+          echo "dev: site/dev -> $BUILD_ID (${{ github.ref_name }})" | tee -a "$GITHUB_STEP_SUMMARY"
