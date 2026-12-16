@@ -9,9 +9,10 @@ https://seandavi.github.io/bioc-infrastructure/adr/0016-the-standalone-site-is-t
 
 Missing stays missing: nothing is taken from the snapshot, a repository the registry has no
 packages for is not written (no index page), and fields it lacks (since, releases, hasArchive,
-Archs, ...) are left out, so the page drops what reads them. No tree.json yet
-(bioc-infrastructure#256), so no BiocViews pages. Books are the registry's own `books`
-repository and render under /packages/<version>/books/ (bioconductor.org lists them under bioc).
+Archs, ...) are left out, so the page drops what reads them. Each version's tree.json (the
+BiocViews pages) comes from the same route, already in the snapshot's shape, and a failed fetch
+fails the build. Books are the registry's own `books` repository and render under
+/packages/<version>/books/ (bioconductor.org lists them under bioc).
 """
 
 import json
@@ -44,11 +45,18 @@ def adapt(records, repo):
             for name, rec in records.items()}
 
 
-def fetch(version, repo):
-    url = f"{REGISTRY}/api/v1/metadata/{version}/packages.json?repo={repo}"
-    req = urllib.request.Request(url, headers={"User-Agent": "bioconductor.org-site-build"})
-    with urllib.request.urlopen(req, timeout=120) as r:  # a non-200 raises: no silent empty repo
+def get(path):
+    req = urllib.request.Request(f"{REGISTRY}/api/v1/metadata/{path}", headers={"User-Agent": "bioconductor.org-site-build"})
+    with urllib.request.urlopen(req, timeout=120) as r:  # a non-200 raises: no silent empty repo or tree
         return json.load(r)
+
+
+def fetch(version, repo):
+    return get(f"{version}/packages.json?repo={repo}")
+
+
+def fetch_tree(version):
+    return get(f"{version}/tree.json")
 
 
 def live(config):
@@ -60,7 +68,7 @@ def live(config):
             str(cfg["devel_version"]): r(cfg["r_version_associated_with_devel"])}
 
 
-def write(repo_dir, outdir, fetch=fetch):
+def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree):
     os.makedirs(outdir, exist_ok=True)
     # Package data left by an earlier snapshot run would render beside the registry's.
     for d in os.listdir(outdir):
@@ -78,6 +86,8 @@ def write(repo_dir, outdir, fetch=fetch):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(adapt(records, repo), fh, ensure_ascii=False)
+        with open(os.path.join(outdir, version, "tree.json"), "w", encoding="utf-8") as fh:
+            json.dump(fetch_tree(version), fh, ensure_ascii=False)
         # rVersion() reads r_version here; config.yaml is where the registry learns it too.
         with open(os.path.join(outdir, version, "provenance.json"), "w", encoding="utf-8") as fh:
             json.dump({"bioc_version": version, "r_version": r_version, "r_version_from": "config.yaml",
