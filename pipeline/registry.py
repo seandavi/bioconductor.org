@@ -10,8 +10,8 @@ https://seandavi.github.io/bioc-infrastructure/adr/0016-the-standalone-site-is-t
 Missing stays missing: nothing is taken from the snapshot, a repository the registry has no
 packages for is not written (no index page), and fields it lacks (since, releases, hasArchive,
 Archs, ...) are left out, so the page drops what reads them. No tree.json yet
-(bioc-infrastructure#256), so no BiocViews pages. The `books` repository is not fetched: the
-site has no books repository (bioconductor.org lists books under bioc).
+(bioc-infrastructure#256), so no BiocViews pages. Books are the registry's own `books`
+repository and render under /packages/<version>/books/ (bioconductor.org lists them under bioc).
 """
 
 import json
@@ -24,15 +24,17 @@ import urllib.request
 import yaml
 
 REGISTRY = os.environ.get("REGISTRY_URL", "https://bioc-registry-next.seandavi.workers.dev")
-REPOS = ["bioc", "data/annotation", "data/experiment", "workflows"]
+REPOS = ["bioc", "data/annotation", "data/experiment", "workflows", "books"]
 
 # The snapshot's pipeline adds the repository's root biocViews term to every package and sorts
 # the list; packages don't declare it, so the registry's DESCRIPTION-as-written list lacks it.
+# Books get Software, as on bioconductor.org, which lists them under bioc.
 ROOT_TERM = {
     "bioc": "Software",
     "data/annotation": "AnnotationData",
     "data/experiment": "ExperimentData",
     "workflows": "Workflow",
+    "books": "Software",
 }
 
 

@@ -29,6 +29,8 @@ class Write(unittest.TestCase):
         self.assertFalse(os.path.exists(os.path.join(out, "3.25", "data", "annotation")))
         with open(os.path.join(out, "3.25", "workflows", "packages.json")) as fh:
             self.assertEqual(json.load(fh), {"workflows-pkg": {"Package": "x", "Version": "3.25", "biocViews": ["Workflow"]}})
+        with open(os.path.join(out, "3.24", "books", "packages.json")) as fh:  # its own repository, not bioc
+            self.assertEqual(json.load(fh)["books-pkg"]["biocViews"], ["Software"])
         with open(os.path.join(out, "3.24", "provenance.json")) as fh:
             self.assertEqual(json.load(fh)["r_version"], "4.6")
 

@@ -8,7 +8,8 @@ import yaml from 'js-yaml';
 // Versions and repos are discovered from the data directory rather than listed,
 // because the set genuinely varies: JSON exists from 2.5 onward, and workflows
 // only appear at 3.7. Hardcoding it would silently drop releases.
-export const REPOS = ['bioc', 'data/annotation', 'data/experiment', 'workflows'];
+// 'books' is in registry builds only (pipeline/registry.py); the snapshot lists books under bioc.
+export const REPOS = ['bioc', 'data/annotation', 'data/experiment', 'workflows', 'books'];
 
 // Resolve from the project root, not import.meta.url — Vite rewrites module
 // URLs during the build, which silently broke path resolution here.
@@ -95,6 +96,7 @@ const LABELS = {
   'data/annotation': 'Annotation',
   'data/experiment': 'Experiment Data',
   'workflows': 'Workflow',
+  'books': 'Book',
 };
 export function repoLabel(repo) {
   return LABELS[repo] ?? repo;

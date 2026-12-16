@@ -11,14 +11,15 @@
 # repository variable PUBLISH_LATEST is 'true'; otherwise builds land beside
 # production to be compared with it. The edge decides what is served.
 #
-# Dev (dev.bioconductor.org, seandavi/bioc-infrastructure#307): every published
-# build also goes to the bioc-web bucket and moves its site/dev pointer, with a
-# credential that can write bioc-web only. A dispatch from any other branch
+# Dev (dev.bioconductor.org, seandavi/bioc-infrastructure#307) always serves a
+# registry build: the `dev` job rebuilds the same commit with SITE_DATA=registry
+# (package data from registry-next, pipeline/registry.py, #252) and publishes it
+# to the bioc-web bucket, moving its site/dev pointer, with a credential that
+# can write bioc-web only. It runs after `check` on every push and dispatch, and
+# can't fail the run or touch production. A dispatch from any other branch
 # publishes to dev alone, to try a change there before it reaches astro.
 #
-# A dispatch may set site_data: registry, to take the live releases' package
-# data from registry-next instead of the snapshot (pipeline/registry.py,
-# seandavi/bioc-infrastructure#252). Dev only: refused on astro.
+#   push / dispatch -> s3://bioc-web/site/<sha>-<data>-registry/ + site/dev
 #
 # sync.yml (#445) also calls this workflow with `ref` to check a devel merge
 # before pushing it. Those calls only check: every publish step is skipped.
@@ -30,12 +31,6 @@ on:
   push:
     branches: [astro]
   workflow_dispatch:
-    inputs:
-      site_data:
-        description: Package data source (registry is dev only)
-        type: choice
-        options: [snapshot, registry]
-        default: snapshot
   workflow_call:
     inputs:
       ref:
@@ -62,8 +57,6 @@ env:
   AWS_RETRY_MODE: adaptive
   EP: --endpoint-url ${{ secrets.R2_ENDPOINT }}
   WEB_KEY_ID: ${{ secrets.R2_WEB_ACCESS_KEY_ID }}
-  # Read by `just data`. Only a dispatch sets it; every other event builds from the snapshot.
-  SITE_DATA: ${{ inputs.site_data || 'snapshot' }}
 
 jobs:
   check:
@@ -72,11 +65,6 @@ jobs:
       contents: read
       pull-requests: write
     steps:
-      - name: Registry data is dev only
-        if: env.SITE_DATA == 'registry' && github.ref == 'refs/heads/astro'
-        run: |
-          echo "::error::site_data=registry publishes to dev only; dispatch it from another branch"; exit 1
-
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.ref }}
@@ -107,17 +95,11 @@ jobs:
 
       # The build id is code sha + snapshot hash, in bioc-website's format. The
       # edge cache keys on it and treats a build as immutable, so a refreshed
-      # snapshot on the same code must publish under a new id. With registry
-      # data, the hash is of the packages.json files fetched.
+      # snapshot on the same code must publish under a new id.
       - name: Build
         run: |
           just build
-          if [ "$SITE_DATA" = registry ]; then
-            DATA_HASH=$(find astro/data -name packages.json | sort | xargs cat | sha256sum | cut -c1-8)
-          else
-            DATA_HASH=$(sha256sum astro/site-data.tar.zst | cut -c1-8)
-          fi
-          echo "BUILD_ID=${{ github.sha }}-$DATA_HASH" >> "$GITHUB_ENV"
+          echo "BUILD_ID=${{ github.sha }}-$(sha256sum astro/site-data.tar.zst | cut -c1-8)" >> "$GITHUB_ENV"
 
       # Every page, asset and download nanoc would publish from this repo is in
       # the build, apart from pipeline/parity.py's documented exclusions.
@@ -143,12 +125,6 @@ jobs:
           # built ahead of devel links /packages/<pkg>/, a Worker redirect.
           REL=$(node -e "import('./src/lib/packages.js').then((m) => console.log(m.liveVersions().release))")
           PKG=$(ls "dist/packages/$REL/bioc/html" | head -1)
-          # Registry data has no tree.json yet (bioc-infrastructure#256), so no BiocViews pages.
-          if [ "$SITE_DATA" = registry ]; then
-            BIOCVIEWS=(--exclude 'packages/[0-9.]+/BiocViews\.html')
-          else
-            BIOCVIEWS=("dist/packages/$REL/BiocViews.html")
-          fi
           ./lychee --offline --root-dir "$PWD/dist" --no-progress \
             --exclude 'packages/[0-9.]+/(bioc|data|workflows)/' \
             --exclude 'packages/(release|devel|stats)(/|$)' --exclude '/shields/' \
@@ -157,7 +133,7 @@ jobs:
             --exclude 'support\.bioconductor\.org' \
             dist/index.html dist/install/index.html dist/about/index.html \
             dist/help/index.html dist/developers/index.html dist/next.html \
-            "${BIOCVIEWS[@]}" "dist/packages/$REL/bioc/html/$PKG"
+            "dist/packages/$REL/BiocViews.html" "dist/packages/$REL/bioc/html/$PKG"
 
       - name: Types (astro check)
         working-directory: astro
@@ -239,19 +215,52 @@ jobs:
           echo -n "$BUILD_ID" | aws s3 cp $EP - s3://bioc-site/site/latest
           echo "site/latest -> $BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      # Dev. Last, after production's steps, and unable to touch them: this
-      # credential is scoped to bioc-web. A failure here leaves production as
-      # published and shows as a failed step.
+  # Dev's registry build. Builds only: the checks ran on this commit in `check`,
+  # and registry data's known gaps (no tree.json, coverage; #252) would fail them.
+  dev:
+    needs: check
+    if: inputs.ref == '' && github.event_name != 'pull_request'
+    # A failure here shows on the job but leaves the run, and production, green.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    env:
+      SITE_DATA: registry
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_WEB_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_WEB_SECRET_ACCESS_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: astro/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: extractions/setup-just@v2
+
+      - name: Install
+        run: |
+          pip install pyyaml
+          just install
+
+      # The data hash is of the packages.json files fetched; the suffix keeps a
+      # registry build's id apart from the snapshot build of the same commit.
+      - name: Build
+        run: |
+          just build
+          DATA_HASH=$(find astro/data -name packages.json | sort | xargs cat | sha256sum | cut -c1-8)
+          echo "BUILD_ID=${{ github.sha }}-$DATA_HASH-registry" >> "$GITHUB_ENV"
+
       - name: Publish to dev (bioc-web) and point site/dev at it
-        if: inputs.ref == '' && env.WEB_KEY_ID != '' && github.event_name != 'pull_request'
-        continue-on-error: true
-        env:
-          AWS_ACCESS_KEY_ID: ${{ secrets.R2_WEB_ACCESS_KEY_ID }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_WEB_SECRET_ACCESS_KEY }}
+        if: env.WEB_KEY_ID != ''
         run: |
           aws configure set default.s3.max_concurrent_requests 100
           DEST="s3://bioc-web/site/$BUILD_ID"
-          aws s3 sync $EP --no-progress "$RUNNER_TEMP/dist" "$DEST" ||
-            aws s3 sync $EP --no-progress "$RUNNER_TEMP/dist" "$DEST"
+          aws s3 sync $EP --no-progress astro/dist "$DEST" ||
+            aws s3 sync $EP --no-progress astro/dist "$DEST"
           echo -n "$BUILD_ID" | aws s3 cp $EP - s3://bioc-web/site/dev
           echo "dev: site/dev -> $BUILD_ID (${{ github.ref_name }})" | tee -a "$GITHUB_STEP_SUMMARY"
