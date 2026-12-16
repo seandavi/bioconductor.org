@@ -48,7 +48,7 @@ def rakefile_outputs(repo):
     The release/devel symlinks under packages/ aren't here: the edge resolves those."""
     with open(os.path.join(repo, "config.yaml")) as fh:
         versions = yaml.safe_load(fh)["versions"]
-    return {"/config.yaml", "/js/versions.js", "/bioc-version", "/bioc-devel-version",
+    return {"/config.yaml", "/js/versions.js", "/bioc-version", "/bioc-devel-version", "/BioC_mirrors.csv",
             *("/packages/%s/index.html" % v for v in versions)}
 
 
