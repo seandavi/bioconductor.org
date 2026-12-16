@@ -9,13 +9,17 @@ default:
     @just --list
 
 # Package-data snapshot (releases, packages, biocViews tree) -> astro/data/.
-# The tarball is kept: CI's build id includes its hash. Also the large-files
+# The tarball is kept: CI's build id includes its hash. SITE_DATA=registry takes
+# the live releases' package data from registry-next instead (pipeline/registry.py;
+# no tree.json there yet, so no BiocViews pages). Also the large-files
 # list /developers/help_wanted/ shows. That list lives in a personal repo, so a
 # failed fetch only warns: the page links to it instead. It isn't in the build
 # id, so a changed list shows up with the next code or snapshot change.
 data:
     mkdir -p astro
-    curl -fsSL https://bioconductor.org/_ci/site-data.tar.zst | tee astro/site-data.tar.zst | zstd -dc | tar -x -C astro
+    if [ "${SITE_DATA:-snapshot}" = registry ]; then python3 -m pipeline.registry astro/data; \
+    elif [ "${SITE_DATA:-snapshot}" = snapshot ]; then curl -fsSL https://bioconductor.org/_ci/site-data.tar.zst | tee astro/site-data.tar.zst | zstd -dc | tar -x -C astro; \
+    else echo "SITE_DATA must be snapshot or registry, not $SITE_DATA" >&2; exit 1; fi
     curl -fsSL --max-time 60 -o astro/data/large-files.csv https://raw.githubusercontent.com/lshep/LargeFileInvestigation/main/run2_Jan_2026/PackageMaintainers_LargeFiles_ForWebsite.csv || { rm -f astro/data/large-files.csv; echo '::warning::large-files CSV fetch failed; /developers/help_wanted/ links to it instead'; }
 
 # Prose pages, events and config -> astro/data/site/; courses -> astro/data/courses/.

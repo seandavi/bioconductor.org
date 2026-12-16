@@ -1,0 +1,37 @@
+import json
+import os
+import tempfile
+import unittest
+
+from pipeline.registry import adapt, write
+
+
+class Adapt(unittest.TestCase):
+    def test_adds_the_root_term_and_sorts(self):
+        out = adapt({"limma": {"Package": "limma", "biocViews": ["Microarray", "Bayesian", "Software"]},
+                     "noViews": {"Package": "noViews"}}, "bioc")
+        self.assertEqual(out["limma"], {"Package": "limma", "biocViews": ["Bayesian", "Microarray", "Software"]})
+        self.assertEqual(out["noViews"]["biocViews"], ["Software"])
+
+
+class Write(unittest.TestCase):
+    def test_live_releases_only_no_stale_data_no_empty_repos(self):
+        repo = tempfile.mkdtemp()
+        with open(os.path.join(repo, "config.yaml"), "w") as fh:
+            fh.write('release_version: "3.24"\ndevel_version: "3.25"\n'
+                     'r_version_associated_with_release: "4.6.0"\nr_version_associated_with_devel: "4.7.0"\n')
+        out = os.path.join(repo, "data")
+        os.makedirs(os.path.join(out, "3.23", "bioc"))  # left by a snapshot run
+        os.makedirs(os.path.join(out, "site"))
+        fetch = lambda v, r: {} if r == "data/annotation" else {f"{r}-pkg": {"Package": "x", "Version": v}}
+        write(repo, out, fetch)
+        self.assertEqual(sorted(os.listdir(out)), ["3.24", "3.25", "site"])
+        self.assertFalse(os.path.exists(os.path.join(out, "3.25", "data", "annotation")))
+        with open(os.path.join(out, "3.25", "workflows", "packages.json")) as fh:
+            self.assertEqual(json.load(fh), {"workflows-pkg": {"Package": "x", "Version": "3.25", "biocViews": ["Workflow"]}})
+        with open(os.path.join(out, "3.24", "provenance.json")) as fh:
+            self.assertEqual(json.load(fh)["r_version"], "4.6")
+
+
+if __name__ == "__main__":
+    unittest.main()
