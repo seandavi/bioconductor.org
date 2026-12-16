@@ -137,11 +137,11 @@ const doi = `10.18129/B9.bioc.${name}`;
 
 const repoLabels = {
   'bioc': 'Software', 'data/annotation': 'Annotation',
-  'data/experiment': 'Experiment Data', 'workflows': 'Workflow',
+  'data/experiment': 'Experiment Data', 'workflows': 'Workflow', 'books': 'Book',
 };
 const crumbLabels = {
   'bioc': 'Software Packages', 'data/annotation': 'Annotation Packages',
-  'data/experiment': 'Experiment Packages', 'workflows': 'Workflow Packages',
+  'data/experiment': 'Experiment Packages', 'workflows': 'Workflow Packages', 'books': 'Books',
 };
 const versionLabel = { release: `Release (${version})`, devel: `Development (${version})` }[channel] ?? version;
 const pageUrl = (r) => `/packages/${r.version}/${r.repo}/html/${name}.html`;
