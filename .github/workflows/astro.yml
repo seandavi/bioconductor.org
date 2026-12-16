@@ -142,8 +142,9 @@ jobs:
       # The cutover's one-time conversion (pipeline/freeze.py, FREEZE.md) must
       # still produce the same site: freeze this checkout, rebuild without the
       # converter, and compare. Last, because it rewrites the working tree.
-      # /next is built from live registry data, and BiocViews.html carries a
-      # random island id, so both differ between any two builds.
+      # /next is built from live registry data, BioC_mirrors.csv probes live mirrors,
+      # and BiocViews.html carries a
+      # random island id, so all three differ between any two builds.
       - name: Freeze dry run
         run: |
           mv astro/dist "$RUNNER_TEMP/dist"
@@ -151,7 +152,7 @@ jobs:
           just assets
           (cd astro && npm run build) > "$RUNNER_TEMP/frozen.log" 2>&1 || { tail -40 "$RUNNER_TEMP/frozen.log"; exit 1; }
           python3 -m pipeline.parity astro/dist
-          diff -rq "$RUNNER_TEMP/dist" astro/dist -x pagefind -x _astro -x next | grep -v '/BiocViews.html ' && exit 1 || echo "frozen build matches"
+          diff -rq "$RUNNER_TEMP/dist" astro/dist -x pagefind -x _astro -x next -x BioC_mirrors.csv | grep -v '/BiocViews.html ' && exit 1 || echo "frozen build matches"
 
       # From here on everything has passed; the build published is the one made
       # before the freeze dry run, which it moved to $RUNNER_TEMP/dist. Fork PRs
