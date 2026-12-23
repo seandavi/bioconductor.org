@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { splitUrls, personParts, sinceLabel, loadLargeFiles, liveVersions, aheadOfDevel } from './packages.js';
+import { splitUrls, personParts, sinceLabel, loadLargeFiles, liveVersions, aheadOfDevel, blockedReason } from './packages.js';
 
 test('liveVersions: config.yaml decides, not the newest data on disk', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'cfg-')), 'config.yaml');
@@ -17,6 +17,14 @@ test('aheadOfDevel: numeric, not string, order', () => {
   assert.equal(aheadOfDevel('3.24', '3.24'), false);
   assert.equal(aheadOfDevel('3.3', '3.24'), false);
   assert.equal(aheadOfDevel('4.0', '3.24'), true);
+});
+
+test('blockedReason: says what stopped it, with or without a version', () => {
+  assert.equal(blockedReason({ kind: 'check', version: '1.30.0' }, '3.24'), 'Version 1.30.0 did not pass its checks on any platform.');
+  assert.equal(blockedReason({ kind: 'deps', version: '1.9.0', needs: 'phyloseq' }, '3.25'),
+    'Version 1.9.0 was built, but needs phyloseq, which is not available in Bioconductor 3.25.');
+  assert.equal(blockedReason({ kind: 'build', version: null }, '3.24'), 'Its latest version failed to build.');
+  assert.equal(blockedReason({ kind: 'other', version: '1.0' }, '3.24'), 'Version 1.0 has not been published.');
 });
 
 test('splitUrls: one URL per comma, space or newline (bioc-infrastructure#100)', () => {

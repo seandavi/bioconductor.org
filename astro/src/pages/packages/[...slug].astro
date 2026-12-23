@@ -1,10 +1,12 @@
 ---
 /**
- * Everything under /packages/. Three page kinds share this route because they
+ * Everything under /packages/. Four page kinds share this route because they
  * share one dynamic segment space and Astro allows a single catch-all per
  * directory:
  *
  *   detail     /packages/<version>/<repo>/html/<pkg>.html   (92,162 pages)
+ *   blocked    the same address, for a package the registry has not published
+ *              (registry builds only)
  *   index      /packages/<version>/<repo>/index.html        (123 pages)
  *   biocviews  /packages/<version>/BiocViews.html           (35 pages)
  *
@@ -13,9 +15,10 @@
  */
 import Site from '../../layouts/Site.astro';
 import PackageDetail from '../../components/PackageDetail.astro';
+import BlockedPackage from '../../components/BlockedPackage.astro';
 import PackageIndex from '../../components/PackageIndex.astro';
 import BiocViews from '../../components/BiocViews.astro';
-import { versions, liveVersions, channelOf, reposFor, loadRepo, loadTree, repoLabel } from '../../lib/packages.js';
+import { REPOS, loadBlocked, versions, liveVersions, channelOf, reposFor, loadRepo, loadTree, repoLabel } from '../../lib/packages.js';
 
 export async function getStaticPaths() {
   const paths = [];
@@ -41,6 +44,14 @@ export async function getStaticPaths() {
         params: { slug: `${version}/${repo}/index` },
         props: { kind: 'index', channel: channelOf(version), version, repo, label: repoLabel(repo), packages: pkgs },
       });
+    }
+    for (const repo of REPOS) {
+      for (const [name, pkg] of Object.entries(loadBlocked(version, repo))) {
+        paths.push({
+          params: { slug: `${version}/${repo}/html/${name}` },
+          props: { kind: 'blocked', channel: channelOf(version), pkg, name, version, repo },
+        });
+      }
     }
     const tree = loadTree(version);
     if (tree) {
@@ -70,13 +81,17 @@ const canonical = props.channel
 const titles = {
   // As the legacy page: devel pages are titled "<pkg> (development version)".
   detail: () => props.name + (props.channel === 'devel' ? ' (development version)' : ''),
+  blocked: () => props.name + (props.channel === 'devel' ? ' (development version)' : ''),
   index: () => `${props.version} ${props.label} Packages`,
   biocviews: () => `${props.version} Package Categories`,
 };
 ---
-<Site title={titles[props.kind]()} description={props.kind === 'detail' ? props.pkg.Title : undefined} canonical={canonical}>
+<Site title={titles[props.kind]()} description={props.pkg?.Title} canonical={canonical}>
   {props.kind === 'detail' && (
     <PackageDetail pkg={props.pkg} name={props.name} version={props.version} repo={props.repo} indexed={props.indexed} />
+  )}
+  {props.kind === 'blocked' && (
+    <BlockedPackage pkg={props.pkg} name={props.name} version={props.version} />
   )}
   {props.kind === 'index' && (
     <PackageIndex version={props.version} repo={props.repo} label={props.label} packages={props.packages} />
