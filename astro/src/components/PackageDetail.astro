@@ -77,10 +77,13 @@ const badges = !channel ? [] : [
 // This package in every release that ships it. Plain links, so it works without JS.
 const releases = releasesOfPackage(name, pkg);
 // On an older release's page: the current release, when it is waiting for this
-// package. BiocManager would pick that release where both use the same R, so the
-// install command names this one.
+// package.
 const stuck = !channel && releases.find((r) => r.channel === 'release' && r.blocked);
 const rver = rVersion(version);
+// An older release is named in the install command: two releases can use the same
+// R (3.23 and 3.24 both use 4.6), and BiocManager then picks the newer one
+// (seandavi/bioc-infrastructure#401).
+const older = !channel && !aheadOfDevel(version);
 const install = [
   'if (!require("BiocManager", quietly = TRUE))',
   '    install.packages("BiocManager")',
@@ -89,7 +92,7 @@ const install = [
     '## The following initializes the development version of Bioconductor',
     'BiocManager::install(version = "devel")',
     '',
-  ] : stuck ? [
+  ] : older ? [
     `BiocManager::install(version = "${version}")`,
     '',
   ] : []),
