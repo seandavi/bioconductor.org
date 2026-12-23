@@ -13,6 +13,11 @@ Archs, ...) are left out, so the page drops what reads them. Each version's tree
 BiocViews pages) comes from the same route, already in the snapshot's shape, and a failed fetch
 fails the build, but for a release that is no longer live: the registry has no tree for 3.23.
 
+Two things the metadata route lacks are added. `vignettes`, for packages copied from
+bioconductor.org: their files are in the registry, but the builder's list is not (3.23 is all
+copies). `registry`, for the live releases: when the package was published and where its checks
+passed, for the line under its name.
+
 A package the registry has seen but not published in a live release goes in blocked.json beside
 packages.json, with why, and its text from the newest earlier release that has it. It is a file of
 its own so that indexes, search, the sitemap and BiocViews keep listing only what can be installed
@@ -73,6 +78,54 @@ def fetch_checks(version, repo):
         if e.code == 404:  # the registry has built nothing for this repository
             return {}
         raise
+
+
+def fetch_index(version, repo):
+    try:
+        return get(f"packages/{version}/{repo}/index.json")
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return {}
+        raise
+
+
+def add_vignettes(records, index):
+    """List the vignettes of copies from bioconductor.org: every HTML and PDF file in inst/doc.
+
+    That is what bioconductor.org's VIEWS lists too: the same for 3,764 of 3.23's 3,767 packages
+    (2026-12-23). Their titles are not known, so the page shows file names."""
+    for name, rec in records.items():
+        entry = index.get(name)
+        if "vignettes" in rec or not entry or entry["origin"] != "bioconductor":
+            continue
+        docs = entry["files"].get("instDoc", [])
+        files = [f for f in docs if re.fullmatch(r"[^/]+\.(html|pdf)", f)]
+        if files:
+            rec["vignettes"] = [f"vignettes/{name}/inst/doc/{f}" for f in files]
+        scripts = [f for f in docs if re.fullmatch(r"[^/]+\.R", f)]
+        if scripts:
+            rec.setdefault("Rfiles", [f"vignettes/{name}/inst/doc/{f}" for f in scripts])
+
+
+PLATFORMS = {"linux": "Linux", "windows": "Windows", "macos": "macOS"}
+
+
+def status(p):
+    """What a published package's page says under its name: {published_at?, passed, failed}, or None.
+
+    Only r-universe's checks of the very version that is published count. Copies from bioconductor.org
+    were not built here, and their date is the day of the copy."""
+    pub = p["published"]
+    if not pub or pub["origin"] == "bioconductor":
+        return None
+    verdicts = {}
+    for j in p["jobs"] if not p.get("pushed") else []:
+        name = PLATFORMS.get(j["config"].split("-")[0])
+        if name and j["gating"] and j["version"] == pub["version"] and j["check"]:
+            verdicts.setdefault(name, []).append(j["check"] in ("OK", "NOTE", "WARNING"))
+    return {"published_at": pub["published_at"],
+            "passed": [n for n in PLATFORMS.values() if n in verdicts and all(verdicts[n])],
+            "failed": [n for n in PLATFORMS.values() if n in verdicts and not all(verdicts[n])]}
 
 
 def key(version):
@@ -138,7 +191,7 @@ def blocked(checks, published, earlier):
     return out
 
 
-def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fetch_checks):
+def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fetch_checks, fetch_index=fetch_index):
     os.makedirs(outdir, exist_ok=True)
     # Package data left by an earlier snapshot run would render beside the registry's.
     for d in os.listdir(outdir):
@@ -148,6 +201,8 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fet
     earlier = []  # newest first
     for version, r_version in versions.items():
         counts, had = {}, {}
+        checks = {repo: fetch_checks(version, repo) for repo in REPOS} if version in live else {}
+        said = {name: s for packages in checks.values() for name, p in packages.items() if (s := status(p))}
         for repo in REPOS:
             records = fetch(version, repo)
             counts[repo] = len(records)
@@ -155,6 +210,10 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fet
             if not records:
                 print(f"::warning::registry-next has no {version}/{repo} packages; no pages for it", file=sys.stderr)
                 continue
+            add_vignettes(records, fetch_index(version, repo))
+            for name, rec in records.items():
+                if name in said:
+                    rec["registry"] = said[name]
             path = os.path.join(outdir, version, repo, "packages.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as fh:
@@ -162,7 +221,7 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fet
         if version in live:
             with open(os.path.join(outdir, version, "tree.json"), "w", encoding="utf-8") as fh:
                 json.dump(fetch_tree(version), fh, ensure_ascii=False)
-            waiting = blocked({repo: fetch_checks(version, repo) for repo in REPOS}, had, earlier)
+            waiting = blocked(checks, had, earlier)
             for repo, records in waiting.items():
                 path = os.path.join(outdir, version, repo, "blocked.json")
                 os.makedirs(os.path.dirname(path), exist_ok=True)

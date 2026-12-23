@@ -57,6 +57,20 @@ export function loadBlocked(version, repo) {
   return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
 }
 
+// A package's build and check results (bioc-infrastructure's packages/checks);
+// for a live release, and served on dev only.
+export const checksUrl = (version, name) =>
+  `/checks/${channelOf(version) === 'devel' ? 'devel' : `RELEASE_${version.replace('.', '_')}`}/package/${name}/`;
+
+const LIST = new Intl.ListFormat('en-US');
+const DAY = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+// "4.0.1, published December 17, 2026. Checks passed on Linux and macOS, and failed on Windows."
+// from a record's `registry` field (pipeline/registry.py).
+export function statusLine(version, { published_at, passed, failed }) {
+  const checks = [passed.length && `passed on ${LIST.format(passed)}`, failed.length && `failed on ${LIST.format(failed)}`].filter(Boolean);
+  return `${version}, published ${DAY.format(new Date(published_at))}.${checks.length ? ` Checks ${checks.join(', and ')}.` : ''}`;
+}
+
 // Why a blocked package can't be installed, in a sentence.
 export function blockedReason({ kind, version, needs, newer }, bioc) {
   const v = version ? `Version ${version}` : 'Its latest version';

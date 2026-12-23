@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from pipeline.registry import adapt, blocked, reason, releases, write
+from pipeline.registry import add_vignettes, adapt, blocked, reason, releases, status, write
 
 CONFIG = ('release_version: "3.24"\ndevel_version: "3.25"\n'
           'r_ver_for_bioc_ver:\n  "3.9": "3.6"\n  "3.22": "4.5"\n  "3.23": "4.6"\n  "3.24": "4.6"\n  "3.25": "4.7"\n  "3.26": "4.7"\n')
@@ -36,8 +36,8 @@ class Write(unittest.TestCase):
         os.makedirs(os.path.join(out, "site"))
         fetch = lambda v, r: {} if r == "data/annotation" else {f"{r}-pkg": {"Package": "x", "Version": v}}
         tree = lambda v: [{"data": f"Software {v}", "attr": {"packageList": "x"}}]
-        checks = lambda v, r: {"bioc-pkg": entry({"version": "1"}), "late": entry(gate=gate("2.0", families="x"))} if r == "bioc" else {}
-        write(repo, out, fetch, tree, checks)
+        checks = lambda v, r: {"bioc-pkg": entry({"version": "1", "origin": "bioconductor"}), "late": entry(gate=gate("2.0", families="x"))} if r == "bioc" else {}
+        write(repo, out, fetch, tree, checks, lambda v, r: {})
         self.assertEqual(sorted(os.listdir(out)), ["3.23", "3.24", "3.25", "site"])
         self.assertFalse(os.path.exists(os.path.join(out, "3.23", "tree.json")))  # not live: the registry has none
         self.assertFalse(os.path.exists(os.path.join(out, "3.23", "bioc", "blocked.json")))
@@ -61,7 +61,29 @@ class Write(unittest.TestCase):
         def tree(v):
             raise OSError("HTTP Error 404")
         with self.assertRaises(OSError):
-            write(repo, os.path.join(repo, "data"), lambda v, r: {"p": {"Package": "p"}}, tree, lambda v, r: {})
+            write(repo, os.path.join(repo, "data"), lambda v, r: {"p": {"Package": "p"}}, tree, lambda v, r: {}, lambda v, r: {})
+
+
+class Extras(unittest.TestCase):
+    def test_vignettes_of_copies_only(self):
+        docs = {"instDoc": ["a.Rmd", "a.html", "guide.pdf", "a.R", "fig/x.pdf", "data.csv"]}
+        recs = {"copy": {}, "built": {}, "listed": {"vignettes": ["v"]}, "none": {}}
+        add_vignettes(recs, {"copy": {"origin": "bioconductor", "files": docs}, "built": {"origin": "r-universe", "files": docs},
+                             "listed": {"origin": "bioconductor", "files": docs}, "none": {"origin": "bioconductor", "files": {}}})
+        p = "vignettes/copy/inst/doc/"
+        self.assertEqual(recs, {"copy": {"vignettes": [p + "a.html", p + "guide.pdf"], "Rfiles": [p + "a.R"]},
+                                "built": {}, "listed": {"vignettes": ["v"]}, "none": {}})
+
+    def test_status_counts_the_published_versions_gating_checks(self):
+        job = lambda config, check, version="2", gating=True: {"config": config, "check": check, "version": version, "gating": gating}
+        p = {"published": {"version": "2", "origin": "r-universe", "published_at": "T"}, "jobs": [
+            job("source", "OK"), job("linux-release-x86_64", "NOTE"), job("windows-release-x86_64", "ERROR"),
+            job("macos-release-arm64", None), job("linux-devel-x86_64", "ERROR", gating=False)]}
+        self.assertEqual(status(p), {"published_at": "T", "passed": ["Linux"], "failed": ["Windows"]})
+        self.assertEqual(status({**p, "jobs": [job("linux-release-x86_64", "ERROR", version="3")]}),
+                         {"published_at": "T", "passed": [], "failed": []})
+        self.assertIsNone(status({**p, "published": {**p["published"], "origin": "bioconductor"}}))
+        self.assertIsNone(status({"published": None, "jobs": []}))
 
 
 class Blocked(unittest.TestCase):
