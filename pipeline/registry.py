@@ -96,7 +96,7 @@ def add_vignettes(records, index):
     (2026-12-23). Their titles are not known, so the page shows file names."""
     for name, rec in records.items():
         entry = index.get(name)
-        if "vignettes" in rec or not entry or entry["origin"] != "bioconductor":
+        if "vignettes" in rec or not entry or entry["origin"] != "bioconductor" or entry["version"] != rec["Version"]:
             continue
         docs = entry["files"].get("instDoc", [])
         files = [f for f in docs if re.fullmatch(r"[^/]+\.(html|pdf)", f)]
@@ -110,19 +110,25 @@ def add_vignettes(records, index):
 PLATFORMS = {"linux": "Linux", "windows": "Windows", "macos": "macOS"}
 
 
-def status(p):
-    """What a published package's page says under its name: {published_at?, passed, failed}, or None.
+def status(p, version, commit):
+    """What a published package's page says under its name: {published_at, passed, failed}, or None.
 
-    Only r-universe's checks of the very version that is published count. Copies from bioconductor.org
+    version, commit: what the page shows, from the metadata and the index. The files are fetched one
+    after the other, so a package can be published in between: then there is nothing to say. Only checks
+    of that very build count, not of a later commit with the same version. Copies from bioconductor.org
     were not built here, and their date is the day of the copy."""
     pub = p["published"]
-    if not pub or pub["origin"] == "bioconductor":
+    if not pub or pub["origin"] == "bioconductor" or pub["version"] != version:
         return None
     verdicts = {}
     for j in p["jobs"] if not p.get("pushed") else []:
-        name = PLATFORMS.get(j["config"].split("-")[0])
-        if name and j["gating"] and j["version"] == pub["version"] and j["check"]:
-            verdicts.setdefault(name, []).append(j["check"] in ("OK", "NOTE", "WARNING"))
+        if not (j["gating"] and j["check"] and j["version"] == version and j["commit"] == commit):
+            continue
+        name, ok = PLATFORMS.get(j["config"].split("-")[0]), j["check"] in ("OK", "NOTE", "WARNING")
+        if name:
+            verdicts.setdefault(name, []).append(ok)
+        elif j["config"] == "source" and not ok:  # the build itself, on Linux: only its failure says anything
+            verdicts.setdefault("Linux", []).append(False)
     return {"published_at": pub["published_at"],
             "passed": [n for n in PLATFORMS.values() if n in verdicts and all(verdicts[n])],
             "failed": [n for n in PLATFORMS.values() if n in verdicts and not all(verdicts[n])]}
@@ -202,7 +208,7 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fet
     for version, r_version in versions.items():
         counts, had = {}, {}
         checks = {repo: fetch_checks(version, repo) for repo in REPOS} if version in live else {}
-        said = {name: s for packages in checks.values() for name, p in packages.items() if (s := status(p))}
+        entries = {name: p for packages in checks.values() for name, p in packages.items()}
         for repo in REPOS:
             records = fetch(version, repo)
             counts[repo] = len(records)
@@ -210,10 +216,12 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fet
             if not records:
                 print(f"::warning::registry-next has no {version}/{repo} packages; no pages for it", file=sys.stderr)
                 continue
-            add_vignettes(records, fetch_index(version, repo))
+            index = fetch_index(version, repo)
+            add_vignettes(records, index)
             for name, rec in records.items():
-                if name in said:
-                    rec["registry"] = said[name]
+                said = name in entries and name in index and status(entries[name], rec["Version"], index[name]["git_commit"])
+                if said:
+                    rec["registry"] = said
             path = os.path.join(outdir, version, repo, "packages.json")
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as fh:

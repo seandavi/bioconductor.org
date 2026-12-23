@@ -67,23 +67,27 @@ class Write(unittest.TestCase):
 class Extras(unittest.TestCase):
     def test_vignettes_of_copies_only(self):
         docs = {"instDoc": ["a.Rmd", "a.html", "guide.pdf", "a.R", "fig/x.pdf", "data.csv"]}
-        recs = {"copy": {}, "built": {}, "listed": {"vignettes": ["v"]}, "none": {}}
-        add_vignettes(recs, {"copy": {"origin": "bioconductor", "files": docs}, "built": {"origin": "r-universe", "files": docs},
-                             "listed": {"origin": "bioconductor", "files": docs}, "none": {"origin": "bioconductor", "files": {}}})
+        recs = {"copy": {"Version": "1"}, "built": {"Version": "1"}, "listed": {"Version": "1", "vignettes": ["v"]}, "newer": {"Version": "2"}}
+        entry = {"origin": "bioconductor", "version": "1", "files": docs}
+        add_vignettes(recs, {"copy": entry, "built": {**entry, "origin": "r-universe"}, "listed": entry, "newer": entry})
         p = "vignettes/copy/inst/doc/"
-        self.assertEqual(recs, {"copy": {"vignettes": [p + "a.html", p + "guide.pdf"], "Rfiles": [p + "a.R"]},
-                                "built": {}, "listed": {"vignettes": ["v"]}, "none": {}})
+        self.assertEqual(recs, {"copy": {"Version": "1", "vignettes": [p + "a.html", p + "guide.pdf"], "Rfiles": [p + "a.R"]},
+                                "built": {"Version": "1"}, "listed": {"Version": "1", "vignettes": ["v"]}, "newer": {"Version": "2"}})
 
     def test_status_counts_the_published_versions_gating_checks(self):
-        job = lambda config, check, version="2", gating=True: {"config": config, "check": check, "version": version, "gating": gating}
+        job = lambda config, check, version="2", gating=True, commit="c": {
+            "config": config, "check": check, "version": version, "gating": gating, "commit": commit}
         p = {"published": {"version": "2", "origin": "r-universe", "published_at": "T"}, "jobs": [
             job("source", "OK"), job("linux-release-x86_64", "NOTE"), job("windows-release-x86_64", "ERROR"),
-            job("macos-release-arm64", None), job("linux-devel-x86_64", "ERROR", gating=False)]}
-        self.assertEqual(status(p), {"published_at": "T", "passed": ["Linux"], "failed": ["Windows"]})
-        self.assertEqual(status({**p, "jobs": [job("linux-release-x86_64", "ERROR", version="3")]}),
+            job("macos-release-arm64", None), job("linux-devel-x86_64", "ERROR", gating=False),
+            job("linux-release-x86_64", "ERROR", commit="later")]}
+        self.assertEqual(status(p, "2", "c"), {"published_at": "T", "passed": ["Linux"], "failed": ["Windows"]})
+        self.assertEqual(status({**p, "jobs": [job("linux-release-x86_64", "ERROR", version="3")]}, "2", "c"),
                          {"published_at": "T", "passed": [], "failed": []})
-        self.assertIsNone(status({**p, "published": {**p["published"], "origin": "bioconductor"}}))
-        self.assertIsNone(status({"published": None, "jobs": []}))
+        self.assertEqual(status({**p, "jobs": [job("source", "ERROR"), job("linux-release-x86_64", "OK")]}, "2", "c")["failed"], ["Linux"])
+        self.assertIsNone(status(p, "2.1", "c"))  # published between the two fetches
+        self.assertIsNone(status({**p, "published": {**p["published"], "origin": "bioconductor"}}, "2", "c"))
+        self.assertIsNone(status({"published": None, "jobs": []}, "2", "c"))
 
 
 class Blocked(unittest.TestCase):
