@@ -35,7 +35,7 @@ const doi = `10.18129/B9.bioc.${name}`;
 
 {others.length > 0 && (
   <p>Other releases: {others.map((r, i) => (
-    <>{i > 0 && ', '}<a href={page(r)} aria-label={`Bioconductor ${r.version}`}>{r.version}{r.channel && ` (${r.channel}${r.blocked ? ', not available' : ''})`}</a></>
+    <>{i > 0 && ', '}<a href={page(r)}>{r.version}{r.channel && ` (${r.channel}${r.blocked ? ', not available' : ''})`}</a></>
   ))}</p>
 )}
 

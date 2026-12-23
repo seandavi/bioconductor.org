@@ -89,20 +89,22 @@ def releases(config):
 
 
 def reason(p):
-    """Why a checks.json entry is not published, as {kind, version, needs?} for the page to word."""
-    gate = p["gate"]
-    if not gate:
-        return {"kind": "build", "version": (p["failure"] or {}).get("version")}
+    """Why a checks.json entry is not published, as {kind, version, needs?, newer?} for the page to word.
+
+    newer: a later commit whose build failed, while the gate's decision is on an earlier build."""
+    gate, failure = p["gate"], p["failure"]
+    if not gate:  # never judged: say it failed only if a build is known to have
+        return {"kind": "build" if failure else "other", "version": failure["version"] if failure else None}
     failed = {r["rule"]: r.get("detail", "") for r in gate["reasons"] if not r["ok"]}
     if "build-status" in failed:
         kind = {"kind": "build"}
     elif "families" in failed or "source-check" in failed:
         kind = {"kind": "check"}
-    elif m := re.match(r"needs ([A-Za-z][A-Za-z0-9.]*)", failed.get("deps", "")):
+    elif m := re.match(r"needs ([A-Za-z][A-Za-z0-9.]*(?: \([^)]*\))?)", failed.get("deps", "")):
         kind = {"kind": "deps", "needs": m[1]}
     else:
         kind = {"kind": "other"}
-    return {**kind, "version": gate["version"]}
+    return {**kind, "version": gate["version"], **({"newer": {"version": failure["version"]}} if failure else {})}
 
 
 # What a blocked package's page shows of the last release that has it.
@@ -123,7 +125,8 @@ def blocked(checks, published, earlier):
                 continue
             why = reason(p)
             if why.get("needs") in names:  # published since the gate decided; it decides again on the next build
-                why = {"kind": "other", "version": why["version"]}
+                del why["needs"]
+                why["kind"] = "other"
             rec = {"Package": name, "blocked": why}
             last = next(((v, r, recs[name]) for v, repos in earlier for r, recs in repos.items() if name in recs), None)
             if last:

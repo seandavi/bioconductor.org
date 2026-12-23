@@ -58,13 +58,14 @@ export function loadBlocked(version, repo) {
 }
 
 // Why a blocked package can't be installed, in a sentence.
-export function blockedReason({ kind, version, needs }, bioc) {
+export function blockedReason({ kind, version, needs, newer }, bioc) {
   const v = version ? `Version ${version}` : 'Its latest version';
-  return {
+  const why = {
     build: `${v} failed to build.`,
-    check: `${v} did not pass its checks on any platform.`,
-    deps: `${v} was built, but needs ${needs}, which is not available in Bioconductor ${bioc}.`,
+    check: `${v} did not pass the checks this release requires.`,
+    deps: `${v} was built, but needs ${needs}, which Bioconductor ${bioc} does not have.`,
   }[kind] ?? `${v} has not been published.`;
+  return newer ? `${why} A newer commit${newer.version ? `, version ${newer.version},` : ''} failed to build.` : why;
 }
 
 // Dependency strings carry version constraints ("R (>= 3.6.0)"); the display

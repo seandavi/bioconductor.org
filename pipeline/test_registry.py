@@ -78,7 +78,11 @@ class Blocked(unittest.TestCase):
         self.assertEqual(reason(entry(gate=gate("1.0", families="none"))), {"kind": "check", "version": "1.0"})
         self.assertEqual(reason(entry(gate=gate("1.0", deps="needs phyloseq, which is not in this repository"))),
                          {"kind": "deps", "needs": "phyloseq", "version": "1.0"})
+        self.assertEqual(reason(entry(gate=gate("1.0", deps="needs b (>= 2.0), published 1.0")))["needs"], "b (>= 2.0)")
         self.assertEqual(reason(entry(failure={"version": "1.1"})), {"kind": "build", "version": "1.1"})
+        self.assertEqual(reason(entry()), {"kind": "other", "version": None})  # built, not judged yet: no failure to report
+        self.assertEqual(reason(entry(gate=gate("1.0", families="x"), failure={"version": "1.1"})),
+                         {"kind": "check", "version": "1.0", "newer": {"version": "1.1"}})
         self.assertEqual(reason(entry(gate=gate("1.0", manifest="x"))), {"kind": "other", "version": "1.0"})
 
     def test_a_dependency_published_since_is_not_named(self):
