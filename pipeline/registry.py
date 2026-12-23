@@ -1,6 +1,6 @@
 """Package data from registry-next instead of the site-data snapshot (`SITE_DATA=registry just data`).
 
-For the live releases only (config.yaml's release_version and devel_version), each repository's
+For every release the registry holds, 3.23 (FIRST) to devel, each repository's
 packages.json comes from registry-next's metadata route (ADR 0015) and is written where the
 snapshot would put it, astro/data/<version>/<repo>/packages.json, so the renderer is unchanged.
 This is the one place the registry's shape is adapted to the snapshot's
@@ -11,7 +11,12 @@ Missing stays missing: nothing is taken from the snapshot, a repository the regi
 packages for is not written (no index page), and fields it lacks (since, releases, hasArchive,
 Archs, ...) are left out, so the page drops what reads them. Each version's tree.json (the
 BiocViews pages) comes from the same route, already in the snapshot's shape, and a failed fetch
-fails the build. Books are the registry's own `books` repository and render under
+fails the build, but for a release that is no longer live: the registry has no tree for 3.23.
+
+A package the registry has seen but not published in a live release goes in blocked.json beside
+packages.json, with why, and its text from the newest earlier release that has it. It is a file of
+its own so that indexes, search, the sitemap and BiocViews keep listing only what can be installed
+(seandavi/bioc-infrastructure#399). Books are the registry's own `books` repository and render under
 /packages/<version>/books/ (bioconductor.org lists them under bioc).
 """
 
@@ -20,11 +25,13 @@ import os
 import re
 import shutil
 import sys
+import urllib.error
 import urllib.request
 
 import yaml
 
 REGISTRY = os.environ.get("REGISTRY_URL", "https://bioc-registry-next.seandavi.workers.dev")
+FIRST = "3.23"  # Older releases are the archive, not the registry's (ADR 0017).
 REPOS = ["bioc", "data/annotation", "data/experiment", "workflows", "books"]
 
 # The snapshot's pipeline adds the repository's root biocViews term to every package and sorts
@@ -46,39 +53,105 @@ def adapt(records, repo):
 
 
 def get(path):
-    req = urllib.request.Request(f"{REGISTRY}/api/v1/metadata/{path}", headers={"User-Agent": "bioconductor.org-site-build"})
+    req = urllib.request.Request(f"{REGISTRY}/{path}", headers={"User-Agent": "bioconductor.org-site-build"})
     with urllib.request.urlopen(req, timeout=120) as r:  # a non-200 raises: no silent empty repo or tree
         return json.load(r)
 
 
 def fetch(version, repo):
-    return get(f"{version}/packages.json?repo={repo}")
+    return get(f"api/v1/metadata/{version}/packages.json?repo={repo}")
 
 
 def fetch_tree(version):
-    return get(f"{version}/tree.json")
+    return get(f"api/v1/metadata/{version}/tree.json")
 
 
-def live(config):
-    """{bioc version: R major.minor} for config.yaml's release and devel."""
+def fetch_checks(version, repo):
+    try:
+        return get(f"packages/{version}/{repo}/checks.json")["packages"]
+    except urllib.error.HTTPError as e:
+        if e.code == 404:  # the registry has built nothing for this repository
+            return {}
+        raise
+
+
+def key(version):
+    return tuple(int(n) for n in version.split("."))
+
+
+def releases(config):
+    """({bioc version: R major.minor} from FIRST to devel, oldest first; the live two) from config.yaml."""
     with open(config, encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
-    r = lambda v: ".".join(str(v).split(".")[:2])
-    return {str(cfg["release_version"]): r(cfg["r_version_associated_with_release"]),
-            str(cfg["devel_version"]): r(cfg["r_version_associated_with_devel"])}
+    live = {str(cfg["release_version"]), str(cfg["devel_version"])}
+    r = {str(v): str(m) for v, m in cfg["r_ver_for_bioc_ver"].items()}
+    return {v: r[v] for v in sorted({*r, *live}, key=key) if key(FIRST) <= key(v) <= max(map(key, live))}, live
 
 
-def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree):
+def reason(p):
+    """Why a checks.json entry is not published, as {kind, version, needs?, newer?} for the page to word.
+
+    newer: a later commit whose build failed, while the gate's decision is on an earlier build."""
+    gate, failure = p["gate"], p["failure"]
+    if not gate:  # never judged: say it failed only if a build is known to have
+        return {"kind": "build" if failure else "other", "version": failure["version"] if failure else None}
+    failed = {r["rule"]: r.get("detail", "") for r in gate["reasons"] if not r["ok"]}
+    if "build-status" in failed:
+        kind = {"kind": "build"}
+    elif "families" in failed or "source-check" in failed:
+        kind = {"kind": "check"}
+    elif m := re.match(r"needs ([A-Za-z][A-Za-z0-9.]*(?: \([^)]*\))?)", failed.get("deps", "")):
+        kind = {"kind": "deps", "needs": m[1]}
+    else:
+        kind = {"kind": "other"}
+    return {**kind, "version": gate["version"], **({"newer": {"version": failure["version"]}} if failure else {})}
+
+
+# What a blocked package's page shows of the last release that has it.
+TEXT = ["Title", "Description", "Author", "Maintainer", "URL", "BugReports"]
+
+
+def blocked(checks, published, earlier):
+    """{repo: {package: record}} of a release's unpublished packages.
+
+    checks: {repo: checks.json's packages}. published: {repo: names}, that release's.
+    earlier: [(version, {repo: records})], newest first.
+    """
+    names = set().union(*published.values())
+    out = {}
+    for repo, packages in checks.items():
+        for name, p in packages.items():
+            if p["published"] or name in names:
+                continue
+            why = reason(p)
+            if why.get("needs") in names:  # published since the gate decided; it decides again on the next build
+                del why["needs"]
+                why["kind"] = "other"
+            rec = {"Package": name, "blocked": why}
+            last = next(((v, r, recs[name]) for v, repos in earlier for r, recs in repos.items() if name in recs), None)
+            if last:
+                version, repo_then, was = last
+                rec |= {k: was[k] for k in TEXT if k in was}
+                rec["last"] = {"version": version, "repo": repo_then, "Version": was["Version"]}
+            # Where the last release had it: the registry can file a package it never published elsewhere.
+            out.setdefault(last[1] if last else repo, {})[name] = rec
+    return out
+
+
+def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fetch_checks):
     os.makedirs(outdir, exist_ok=True)
     # Package data left by an earlier snapshot run would render beside the registry's.
     for d in os.listdir(outdir):
         if re.fullmatch(r"\d+\.\d+", d):
             shutil.rmtree(os.path.join(outdir, d))
-    for version, r_version in live(os.path.join(repo_dir, "config.yaml")).items():
-        counts = {}
+    versions, live = releases(os.path.join(repo_dir, "config.yaml"))
+    earlier = []  # newest first
+    for version, r_version in versions.items():
+        counts, had = {}, {}
         for repo in REPOS:
             records = fetch(version, repo)
             counts[repo] = len(records)
+            had[repo] = records
             if not records:
                 print(f"::warning::registry-next has no {version}/{repo} packages; no pages for it", file=sys.stderr)
                 continue
@@ -86,8 +159,17 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree):
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(adapt(records, repo), fh, ensure_ascii=False)
-        with open(os.path.join(outdir, version, "tree.json"), "w", encoding="utf-8") as fh:
-            json.dump(fetch_tree(version), fh, ensure_ascii=False)
+        if version in live:
+            with open(os.path.join(outdir, version, "tree.json"), "w", encoding="utf-8") as fh:
+                json.dump(fetch_tree(version), fh, ensure_ascii=False)
+            waiting = blocked({repo: fetch_checks(version, repo) for repo in REPOS}, had, earlier)
+            for repo, records in waiting.items():
+                path = os.path.join(outdir, version, repo, "blocked.json")
+                os.makedirs(os.path.dirname(path), exist_ok=True)
+                with open(path, "w", encoding="utf-8") as fh:
+                    json.dump(records, fh, ensure_ascii=False)
+            counts["blocked"] = sum(map(len, waiting.values()))
+        earlier.insert(0, (version, had))
         # rVersion() reads r_version here; config.yaml is where the registry learns it too.
         with open(os.path.join(outdir, version, "provenance.json"), "w", encoding="utf-8") as fh:
             json.dump({"bioc_version": version, "r_version": r_version, "r_version_from": "config.yaml",

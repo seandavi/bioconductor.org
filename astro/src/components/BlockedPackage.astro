@@ -1,0 +1,75 @@
+---
+/**
+ * The landing page of a package that a release does not have yet: the registry
+ * has seen it but not published it (seandavi/bioc-infrastructure#399). Same
+ * address, order and headings as PackageDetail.astro, without what doesn't
+ * exist: documentation, downloads and dependencies. The description is the
+ * last release's, and says so. Registry builds only.
+ */
+import { blockedReason, channelOf, personParts, releasesOfPackage, splitUrls } from '../lib/packages.js';
+
+const { pkg, name, version } = Astro.props;
+const channel = channelOf(version);
+const { last } = pkg;
+const page = (r) => `/packages/${r.version}/${r.repo}/html/${name}.html`;
+const others = releasesOfPackage(name, pkg).filter((r) => r.version !== version);
+const checks = `/checks/${channel === 'devel' ? 'devel' : `RELEASE_${version.replace('.', '_')}`}/package/${name}/`;
+const doi = `10.18129/B9.bioc.${name}`;
+---
+<ul class="breadcrumbs">
+  <li><a href="/">Home</a></li>
+  <li><a href={`/packages/${version}/BiocViews.html`}>Bioconductor {version}</a></li>
+  <li>{name}{channel === 'devel' && ' (development version)'}</li>
+</ul>
+
+<h1>{name}</h1>
+
+<div class="not-available">
+  <p><strong>Not available in Bioconductor {version}.</strong> {blockedReason(pkg.blocked, version)}{' '}
+    <a href={checks}>Build and check results</a></p>
+  {last && (
+    <p>The last release that has it is Bioconductor {last.version}, with version {last.Version}.{' '}
+      <a href={page(last)}>{name} in Bioconductor {last.version}</a></p>
+  )}
+</div>
+
+{others.length > 0 && (
+  <p>Other releases: {others.map((r, i) => (
+    <>{i > 0 && ', '}<a href={page(r)}>{r.version}{r.channel && ` (${r.channel}${r.blocked ? ', not available' : ''})`}</a></>
+  ))}</p>
+)}
+
+{pkg.Title && <h2>{pkg.Title}</h2>}
+<p>DOI: <a href={`https://doi.org/${doi}`}>{doi}</a></p>
+
+{last && (
+  <div class="package-info">
+    <p><strong>From Bioconductor {last.version}:</strong></p>
+    {pkg.Description && <p>{pkg.Description}</p>}
+    {[['Author', pkg.Author], ['Maintainer', pkg.Maintainer]].map(([label, field]) => field && (
+      <p><strong>{label}:</strong>{' '}
+        {personParts(field).map((p) => typeof p === 'string' ? p : (
+          <a href={p.orcid} title="ORCID iD" class="orcid-container">
+            <img src="/images/orcid.png" alt="ORCID iD" class="orcid-icon" />
+            <span class="orcid-expanded"> ORCID: {p.id} </span>
+          </a>
+        ))}
+      </p>
+    ))}
+    {[['URL', pkg.URL], ['Bug Reports', pkg.BugReports]].map(([label, field]) => field && (
+      <p><strong>{label}:</strong> {splitUrls(field).map((u, i) => <>{i > 0 && ' '}<a href={u} set:text={u} /></>)}</p>
+    ))}
+  </div>
+)}
+
+<h3>Installation</h3>
+<p>{name} can't be installed from Bioconductor {version}.{last && ` Its page in Bioconductor ${last.version} says how to install it there.`}</p>
+
+<p>Questions? Ask on the <a href={`https://support.bioconductor.org/tag/${name.toLowerCase()}`}>Bioconductor support site</a>.</p>
+
+<!-- Inline: a scoped style would be bundled into every page of this route, production's included. -->
+<style is:inline>
+  .not-available { border-left: 5px solid #C2410C; background: #FDF1EA; color: #15171C; padding: 12px 16px; margin: 14px 0; }
+  .not-available p { margin: 0; }
+  .not-available a { color: #0B5C8A; text-decoration: underline; font-weight: 600; }
+</style>

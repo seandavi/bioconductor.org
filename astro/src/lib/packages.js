@@ -48,6 +48,26 @@ export function loadRepo(version, repo) {
   return JSON.parse(readFileSync(f, 'utf8'));
 }
 
+// Packages the registry has seen in this release but not published, with why
+// (pipeline/registry.py). Only registry builds have the file. Kept apart from
+// loadRepo so that listings, search and the sitemap show only what installs.
+/** @returns {Record<string, PackageRecord>} */
+export function loadBlocked(version, repo) {
+  const f = join(DATA, version, repo, 'blocked.json');
+  return existsSync(f) ? JSON.parse(readFileSync(f, 'utf8')) : {};
+}
+
+// Why a blocked package can't be installed, in a sentence.
+export function blockedReason({ kind, version, needs, newer }, bioc) {
+  const v = version ? `Version ${version}` : 'Its latest version';
+  const why = {
+    build: `${v} failed to build.`,
+    check: `${v} did not pass the checks this release requires.`,
+    deps: `${v} was built, but needs ${needs}, which Bioconductor ${bioc} does not have.`,
+  }[kind] ?? `${v} has not been published.`;
+  return newer ? `${why} A newer commit${newer.version ? `, version ${newer.version},` : ''} failed to build.` : why;
+}
+
 // Dependency strings carry version constraints ("R (>= 3.6.0)"); the display
 // name is everything before the first space or paren.
 export function depName(entry) {
@@ -66,6 +86,9 @@ const biocRepos = new Map();
 function biocRepoOf(version, name) {
   if (!biocRepos.has(version)) {
     const m = new Map();
+    for (const repo of REPOS) {
+      for (const n of Object.keys(loadBlocked(version, repo))) m.set(n, repo);
+    }
     for (const repo of reposFor(version)) {
       for (const n of Object.keys(loadRepo(version, repo))) m.set(n, repo);
     }
@@ -169,11 +192,13 @@ export function releasesOfPackage(name, pkg) {
     if (!releasesOf) {
       releasesOf = new Map();
       for (const version of live) {
+        const add = (n, r) => releasesOf.set(n, [...(releasesOf.get(n) ?? []), r]);
         for (const repo of reposFor(version)) {
-          for (const n of Object.keys(loadRepo(version, repo))) {
-            if (!releasesOf.has(n)) releasesOf.set(n, []);
-            releasesOf.get(n).push({ version, repo });
-          }
+          for (const n of Object.keys(loadRepo(version, repo))) add(n, { version, repo });
+        }
+        // Blocked is not removed: the package is still part of the release.
+        for (const repo of REPOS) {
+          for (const n of Object.keys(loadBlocked(version, repo))) add(n, { version, repo, blocked: true });
         }
       }
     }
