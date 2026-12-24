@@ -6,14 +6,13 @@
  * exist: documentation, downloads and dependencies. The description is the
  * last release's, and says so. Registry builds only.
  */
-import { blockedReason, channelOf, personParts, releasesOfPackage, splitUrls } from '../lib/packages.js';
+import { blockedReason, channelOf, checksUrl, personParts, releasesOfPackage, splitUrls } from '../lib/packages.js';
 
 const { pkg, name, version } = Astro.props;
 const channel = channelOf(version);
 const { last } = pkg;
 const page = (r) => `/packages/${r.version}/${r.repo}/html/${name}.html`;
 const others = releasesOfPackage(name, pkg).filter((r) => r.version !== version);
-const checks = `/checks/${channel === 'devel' ? 'devel' : `RELEASE_${version.replace('.', '_')}`}/package/${name}/`;
 const doi = `10.18129/B9.bioc.${name}`;
 ---
 <ul class="breadcrumbs">
@@ -26,7 +25,7 @@ const doi = `10.18129/B9.bioc.${name}`;
 
 <div class="not-available">
   <p><strong>Not available in Bioconductor {version}.</strong> {blockedReason(pkg.blocked, version)}{' '}
-    <a href={checks}>Build and check results</a></p>
+    <a href={checksUrl(version, name)}>Build and check results</a></p>
   {last && (
     <p>The last release that has it is Bioconductor {last.version}, with version {last.Version}.{' '}
       <a href={page(last)}>{name} in Bioconductor {last.version}</a></p>

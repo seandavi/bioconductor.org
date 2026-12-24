@@ -7,7 +7,7 @@
  * same way. Every departure from it is listed, with its reason, in the PR that
  * restored this structure (bioc-infrastructure#107).
  */
-import { depHref, depName, asArray, sinceLabel, splitUrls, personParts, rVersion } from '../lib/packages.js';
+import { checksUrl, statusLine, depHref, depName, asArray, sinceLabel, splitUrls, personParts, rVersion } from '../lib/packages.js';
 
 // `indexed` marks this page for the build-time Pagefind index (release pages
 // only: indexing devel too would put near-duplicates in every result list).
@@ -179,6 +179,13 @@ import CopyButtons from './CopyButtons.astro';
 >
   <h1 data-pagefind-weight="10">{name}</h1>
   {indexed && <span hidden data-pagefind-filter={`repo:${repoLabels[repo] ?? repo}`} />}
+  {/* Registry builds only. The style is inline because a rule here would go into every production page. */}
+  {pkg.registry && (
+    <p data-pagefind-ignore style={`border-left:5px solid ${pkg.registry.failed.length ? '#7A4A05;background:#FDF6E7' : '#0B5A3C;background:#EDF6F1'};color:#15171C;padding:12px 16px;margin:14px 0`}>
+      <strong>Version</strong> {statusLine(pkg.Version, pkg.registry)}{' '}
+      <a href={checksUrl(version, name)} style="color:#0B5C8A;text-decoration:underline;font-weight:600">Build and check results</a>
+    </p>
+  )}
   {pkg.PackageStatus === 'Deprecated' && (
     <p>This package is <b>deprecated</b>. It will probably
     be removed from Bioconductor. Please refer to

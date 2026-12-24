@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { splitUrls, personParts, sinceLabel, loadLargeFiles, liveVersions, aheadOfDevel, blockedReason } from './packages.js';
+import { splitUrls, personParts, sinceLabel, loadLargeFiles, liveVersions, aheadOfDevel, blockedReason, statusLine } from './packages.js';
 
 test('liveVersions: config.yaml decides, not the newest data on disk', () => {
   const f = join(mkdtempSync(join(tmpdir(), 'cfg-')), 'config.yaml');
@@ -17,6 +17,15 @@ test('aheadOfDevel: numeric, not string, order', () => {
   assert.equal(aheadOfDevel('3.24', '3.24'), false);
   assert.equal(aheadOfDevel('3.3', '3.24'), false);
   assert.equal(aheadOfDevel('4.0', '3.24'), true);
+});
+
+test('statusLine: date in UTC, and only the platforms with a result', () => {
+  const at = '2026-12-17T23:46:59.306059+00:00';
+  assert.equal(statusLine('4.0.1', { published_at: at, passed: ['Linux', 'Windows', 'macOS'], failed: [] }),
+    '4.0.1, published December 17, 2026. Checks passed on Linux, Windows, and macOS.');
+  assert.equal(statusLine('1.0', { published_at: at, passed: ['Linux', 'macOS'], failed: ['Windows'] }),
+    '1.0, published December 17, 2026. Checks passed on Linux and macOS, and failed on Windows.');
+  assert.equal(statusLine('1.0', { published_at: at, passed: [], failed: [] }), '1.0, published December 17, 2026.');
 });
 
 test('blockedReason: says what stopped it, with or without a version', () => {
