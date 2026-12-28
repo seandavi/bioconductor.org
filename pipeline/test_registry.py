@@ -39,7 +39,8 @@ class Write(unittest.TestCase):
         checks = lambda v, r: {"bioc-pkg": entry({"version": "1", "origin": "bioconductor"}), "late": entry(gate=gate("2.0", families="x"))} if r == "bioc" else {}
         write(repo, out, fetch, tree, checks, lambda v, r: {})
         self.assertEqual(sorted(os.listdir(out)), ["3.23", "3.24", "3.25", "site"])
-        self.assertFalse(os.path.exists(os.path.join(out, "3.23", "tree.json")))  # not live: the registry has none
+        with open(os.path.join(out, "3.23", "tree.json")) as fh:  # not live, but its pages link to BiocViews.html
+            self.assertEqual(json.load(fh), tree("3.23"))
         self.assertFalse(os.path.exists(os.path.join(out, "3.23", "bioc", "blocked.json")))
         with open(os.path.join(out, "3.24", "bioc", "blocked.json")) as fh:
             self.assertEqual(json.load(fh), {"late": {"Package": "late", "blocked": {"kind": "check", "version": "2.0"}}})

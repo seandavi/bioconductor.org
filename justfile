@@ -10,7 +10,7 @@ default:
 
 # Package-data snapshot (releases, packages, biocViews tree) -> astro/data/.
 # The tarball is kept: CI's build id includes its hash. SITE_DATA=registry takes
-# the live releases' package data and biocViews trees from registry-next instead
+# package data and biocViews trees, 3.23 to devel, from registry-next instead
 # (pipeline/registry.py). Also the large-files
 # list /developers/help_wanted/ shows. That list lives in a personal repo, so a
 # failed fetch only warns: the page links to it instead. It isn't in the build

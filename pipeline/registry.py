@@ -11,7 +11,7 @@ Missing stays missing: nothing is taken from the snapshot, a repository the regi
 packages for is not written (no index page), and fields it lacks (since, releases, hasArchive,
 Archs, ...) are left out, so the page drops what reads them. Each version's tree.json (the
 BiocViews pages) comes from the same route, already in the snapshot's shape, and a failed fetch
-fails the build, but for a release that is no longer live: the registry has no tree for 3.23.
+fails the build.
 
 Two things the metadata route lacks are added. `vignettes`, for packages copied from
 bioconductor.org: their files are in the registry, but the builder's list is not (3.23 is all
@@ -226,9 +226,9 @@ def write(repo_dir, outdir, fetch=fetch, fetch_tree=fetch_tree, fetch_checks=fet
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as fh:
                 json.dump(adapt(records, repo), fh, ensure_ascii=False)
+        with open(os.path.join(outdir, version, "tree.json"), "w", encoding="utf-8") as fh:
+            json.dump(fetch_tree(version), fh, ensure_ascii=False)
         if version in live:
-            with open(os.path.join(outdir, version, "tree.json"), "w", encoding="utf-8") as fh:
-                json.dump(fetch_tree(version), fh, ensure_ascii=False)
             waiting = blocked(checks, had, earlier)
             for repo, records in waiting.items():
                 path = os.path.join(outdir, version, repo, "blocked.json")
