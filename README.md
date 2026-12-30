@@ -111,8 +111,8 @@ else.
 
 ## Previewing locally
 
-You need Node 22, Python 3 with PyYAML, [just](https://just.systems), `zstd`
-and `rsync`.
+You need Node 22, Python 3 with PyYAML, [just](https://just.systems) and
+`zstd`.
 
 ```bash
 just install    # once

@@ -30,9 +30,7 @@ content:
 # sit beside pages in content/. robots.txt is generated (src/pages/robots.txt.js),
 # and the gitlog feeds went with /developers/gitlog/.
 assets:
-    mkdir -p astro/public
-    rsync -a --delete --exclude /robots.txt --exclude '/developers/rss-feeds/gitlog*.xml' assets/ astro/public/
-    rsync -a --prune-empty-dirs --exclude '*.md' --exclude '*.html' --exclude '*.haml' --exclude '*.yaml' --exclude /style/ --exclude /sitemap.xml content/ astro/public/
+    python3 -m pipeline.assets
 
 # Install Astro's dependencies.
 install:
@@ -50,6 +48,7 @@ build: data content assets
 build-content: content assets
     rm -f astro/public/packages/.htaccess  # Apache's, on an address the package build owns
     cd astro && npm run build:content
+    cp astro/content-redirects astro/dist/_redirects
 
 # Is everything nanoc would publish from this repo in the build? (run after build)
 parity:

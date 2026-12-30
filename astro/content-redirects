@@ -1,0 +1,13 @@
+# Becomes dist/_redirects in the content build. On its own address (a preview),
+# links to the package build's pages go to the live site. On dev the edge
+# Worker answers these paths and never asks the content build for them.
+/packages https://bioconductor.org/packages/ 302
+/packages/* https://bioconductor.org/packages/:splat 302
+/next https://bioconductor.org/next/ 302
+/next/* https://bioconductor.org/next/:splat 302
+/help/search https://bioconductor.org/help/search/ 302
+/help/search/* https://bioconductor.org/help/search/:splat 302
+/developers/help_wanted https://bioconductor.org/developers/help_wanted/ 302
+/developers/help_wanted/* https://bioconductor.org/developers/help_wanted/ 302
+/developers/new_packages https://bioconductor.org/developers/new_packages/ 302
+/developers/new_packages/* https://bioconductor.org/developers/new_packages/ 302
