@@ -42,11 +42,13 @@ undone.
    git rm -r layouts pipeline/content.py pipeline/courses.py pipeline/freeze.py \
      pipeline/test_content.py pipeline/test_courses.py
    ```
-   - `justfile`: delete the `content` recipe, and drop it from `dev` and `build`.
+   - `justfile`: delete the `content` recipe, and drop it from `dev`, `build`
+     and `build-content`.
    - `.github/workflows/astro.yml`: delete the "Freeze dry run" step, and
      publish `astro/dist` where the publish steps name `$RUNNER_TEMP/dist`.
    - `AGENTS.md` and `README.md`: remove the "until the cutover" notes.
-4. **Check it** before opening the PR: `just build`, then `just parity`, then
+4. **Check it** before opening the PR: `just build-content` and `just parity-content`,
+   then `just build`, then `just parity`, then
    `diff -rq` against a build of `astro` from before step 3 (excluding
    `pagefind`, `_astro`, `next`). Only `BiocViews.html` should differ (a random
    island id). Merge into `astro` on green.

@@ -1,8 +1,16 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
 import { defineConfig } from 'astro/config';
 
 import react from '@astrojs/react';
 
 import { CONTENT_ONLY } from './src/lib/part.js';
+
+// Node gives each address 250 ms to connect before trying the next, and gives
+// up after the last: the mirrors in China, 250 ms or more away, failed that
+// way in BioC_mirrors.csv though curl reached them. Here because it is
+// process-wide: set in a route, it would depend on which routes run first.
+setDefaultAutoSelectFamilyAttemptTimeout(2500);
 
 // The routes that need package data, in src/package-pages/ rather than
 // src/pages/ so that the content build (src/lib/part.js) can leave them out.

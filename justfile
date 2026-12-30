@@ -48,6 +48,7 @@ build: data content assets
 
 # The content pages alone, with no package data -> astro/dist/ (src/lib/part.js).
 build-content: content assets
+    rm -f astro/public/packages/.htaccess  # Apache's, on an address the package build owns
     cd astro && npm run build:content
 
 # Is everything nanoc would publish from this repo in the build? (run after build)

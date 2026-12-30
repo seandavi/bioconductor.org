@@ -93,8 +93,7 @@ def intruders(dist):
     """The package build's files in a content build. Both deploy under one host, so they'd hide each other."""
     files = ("/" + os.path.relpath(os.path.join(d, fn), dist).replace(os.sep, "/")
              for d, _, fns in os.walk(dist) for fn in fns)
-    # assets/packages/.htaccess is Apache's; the edge never reads it.
-    return sorted(p for p in files if PACKAGE_BUILD.match(p) and not p.endswith("/.htaccess"))
+    return sorted(p for p in files if PACKAGE_BUILD.match(p))
 
 
 def main(argv=None):

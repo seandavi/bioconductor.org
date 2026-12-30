@@ -27,6 +27,8 @@ for (const loc of locs(index)) {
   urls.push(...shard);
 }
 
+if (!urls.includes('https://bioconductor.org/')) fail('the home page is not listed');
+
 const bad = urls.filter((u) => !u.startsWith('https://bioconductor.org/') || /\/packages\/\d+\.\d+\//.test(u) || u.includes('/next/') || u.includes('//', 8));
 if (bad.length) fail(`non-canonical URLs, e.g. ${bad.slice(0, 5).join(' ')}`);
 const junk = urls.filter((u) => /^https:\/\/bioconductor\.org\/(help\/40[34]|examples|news\/template)\//.test(u));
