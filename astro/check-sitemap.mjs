@@ -4,6 +4,7 @@
 // only for packages with no release page (no devel index pages, no junk pages).
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { liveVersions } from './src/lib/packages.js';
+import { CONTENT_ONLY } from './src/lib/part.js';
 
 const locs = (xml) => [...xml.matchAll(/<loc>([^<]*)<\/loc>/g)].map((m) => m[1]);
 const fail = (msg) => { console.error(msg); process.exit(1); };
@@ -37,6 +38,13 @@ const releaseSet = new Set(urls.filter((u) => u.includes('/packages/release/')))
 const develDup = devel.filter((u) => releaseSet.has(u.replace('/packages/devel/', '/packages/release/')));
 if (develDup.length) fail(`devel pages that also have a release page, e.g. ${develDup.slice(0, 5).join(' ')}`);
 if (new Set(urls).size !== urls.length) fail('duplicate URLs');
+
+if (CONTENT_ONLY) {
+  const packages = urls.filter((u) => u.includes('/packages/'));
+  if (packages.length) fail(`content build lists package pages, e.g. ${packages.slice(0, 5).join(' ')}`);
+  console.log(`sitemap ok: ${urls.length} URLs, content pages only`);
+  process.exit(0);
+}
 
 const { release } = liveVersions();
 const rendered = readdirSync(`dist/packages/${release}`, { recursive: true }).filter((f) => /\/html\/[^/]+\.html$/.test(f)).length;

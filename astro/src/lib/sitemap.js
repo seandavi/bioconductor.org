@@ -1,4 +1,5 @@
 import { renderablePages } from './content.js';
+import { CONTENT_ONLY } from './part.js';
 import { liveVersions, reposFor, loadRepo, asArray } from './packages.js';
 
 const ORIGIN = 'https://bioconductor.org';
@@ -35,6 +36,8 @@ async function groups() {
     release: [],
     devel: [],
   };
+  // The package build has to publish the rest in a sitemap of its own.
+  if (CONTENT_ONLY) return g;
   const releaseRepos = Object.fromEntries(reposFor(release).map((repo) => [repo, loadRepo(release, repo)]));
   for (const [channel, version] of [['release', release], ['devel', devel]]) {
     const base = `/packages/${channel}`;

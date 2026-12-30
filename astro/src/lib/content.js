@@ -1,6 +1,7 @@
 import { getCollection } from 'astro:content';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { CONTENT_ONLY } from './part.js';
 
 // Same resolution rule as lib/packages.js: from the project root, not
 // import.meta.url, because Vite rewrites module URLs during the build.
@@ -17,11 +18,16 @@ function read(name) {
   return JSON.parse(readFileSync(f, 'utf8'));
 }
 
+// Prose pages with a list made from package data (help_wanted, new_packages).
+const LISTS_PACKAGES = /<!--slot:(?:new-packages|deprecated-packages|large-files)-->/;
+
 // The prose pages [...page].astro renders: everything in the `pages`
 // collection except pages whose ERB isn't ported yet (#435) and the legacy
-// search page, which pages/help/search/ replaces with Pagefind.
+// search page, which package-pages/help/search/ replaces with Pagefind. The
+// content build also leaves out the pages that list packages.
 export async function renderablePages() {
-  const pages = await getCollection('pages', ({ data }) => !data.erb_unresolved && data.path !== '/help/search/');
+  const pages = await getCollection('pages', ({ data, body }) =>
+    !data.erb_unresolved && data.path !== '/help/search/' && !(CONTENT_ONLY && LISTS_PACKAGES.test(body ?? '')));
   // Code-point order, as the URL list was before (not localeCompare, which folds case).
   return pages.sort((a, b) => (a.data.path < b.data.path ? -1 : a.data.path > b.data.path ? 1 : 0));
 }

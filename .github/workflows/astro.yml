@@ -216,6 +216,49 @@ jobs:
           echo -n "$BUILD_ID" | aws s3 cp $EP - s3://bioc-site/site/latest
           echo "site/latest -> $BUILD_ID" | tee -a "$GITHUB_STEP_SUMMARY"
 
+  # The content build alone (SITE_PART=content, astro/src/lib/part.js), with no
+  # package data: an edit to a page is checked here in about a minute.
+  # Nothing is published from this job; production still serves the full build.
+  content:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    env:
+      SITE_PART: content
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: astro/package-lock.json
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: extractions/setup-just@v2
+
+      - name: Install
+        run: |
+          pip install pyyaml
+          just install
+
+      - name: Build
+        run: just build-content
+
+      - name: Parity, canonical links, sitemap, robots
+        run: |
+          just parity-content
+          cd astro
+          node check-canonical.mjs
+          node check-sitemap.mjs
+          node check-robots.mjs
+
   # Dev's registry build. Builds only: the checks ran on this commit in `check`,
   # and registry data's known gaps (coverage; #252) would fail them.
   dev:

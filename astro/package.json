@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "astro build && pagefind --site dist",
+    "build:content": "SITE_PART=content astro build",
     "dev": "astro dev",
     "preview": "astro preview"
   },

@@ -2,6 +2,29 @@ import { defineConfig } from 'astro/config';
 
 import react from '@astrojs/react';
 
+import { CONTENT_ONLY } from './src/lib/part.js';
+
+// The routes that need package data, in src/package-pages/ rather than
+// src/pages/ so that the content build (src/lib/part.js) can leave them out.
+const PACKAGE_ROUTES = {
+  '/packages/[...slug]': 'packages/[...slug].astro',
+  '/packages/[version]/index.html': 'packages/[version]/index.html.js',
+  '/next': 'next/index.astro',
+  '/next/[universe]/checkResults': 'next/[universe]/checkResults.astro',
+  '/next/[universe]/package/[pkg]': 'next/[universe]/package/[pkg].astro',
+  '/help/search/index': 'help/search/index/index.astro',
+};
+const packageRoutes = {
+  name: 'package-routes',
+  hooks: {
+    'astro:config:setup': ({ injectRoute }) => {
+      for (const [pattern, file] of Object.entries(PACKAGE_ROUTES)) {
+        injectRoute({ pattern, entrypoint: `./src/package-pages/${file}` });
+      }
+    },
+  },
+};
+
 export default defineConfig({
   // 'file' emits <slug>.html rather than <slug>/index.html, so the generated
   // paths match the existing site exactly: /packages/3.23/bioc/html/limma.html
@@ -22,5 +45,5 @@ export default defineConfig({
     preview: { allowedHosts: ['.ts.net'] },
   },
 
-  integrations: [react()],
+  integrations: [react(), ...(CONTENT_ONLY ? [] : [packageRoutes])],
 });
