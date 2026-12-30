@@ -38,7 +38,7 @@ The following highlights important deadlines for the release:
   Bioconductor new package submission process must have completed the review
   processes and been accepted to be added to the manifest.
 
-### Friday Novemeber 20
+### Friday November 20
 
 * Deadline for packages passing ''R CMD build'' and ''R CMD check''
   without errors or warnings. This includes software, data experiment

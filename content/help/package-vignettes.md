@@ -69,7 +69,7 @@ using all or parts of the Bioconductor course materials (slides,
 vignettes, scripts), we would appreciate it if you would cite the
 authors and refer your audience to the Bioconductor website.
 
-Please also remember to check package documention help files. You can access
+Please also remember to check package documentation help files. You can access
 help files for a package within R with <code>?</code>.
 
 ```r
