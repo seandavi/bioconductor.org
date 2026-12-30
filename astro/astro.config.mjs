@@ -1,6 +1,37 @@
+import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net';
+
 import { defineConfig } from 'astro/config';
 
 import react from '@astrojs/react';
+
+import { CONTENT_ONLY } from './src/lib/part.js';
+
+// Node gives each address 250 ms to connect before trying the next, and gives
+// up after the last: the mirrors in China, 250 ms or more away, failed that
+// way in BioC_mirrors.csv though curl reached them. Here because it is
+// process-wide: set in a route, it would depend on which routes run first.
+setDefaultAutoSelectFamilyAttemptTimeout(2500);
+
+// The routes that need package data, in src/package-pages/ rather than
+// src/pages/ so that the content build (src/lib/part.js) can leave them out.
+const PACKAGE_ROUTES = {
+  '/packages/[...slug]': 'packages/[...slug].astro',
+  '/packages/[version]/index.html': 'packages/[version]/index.html.js',
+  '/next': 'next/index.astro',
+  '/next/[universe]/checkResults': 'next/[universe]/checkResults.astro',
+  '/next/[universe]/package/[pkg]': 'next/[universe]/package/[pkg].astro',
+  '/help/search/index': 'help/search/index/index.astro',
+};
+const packageRoutes = {
+  name: 'package-routes',
+  hooks: {
+    'astro:config:setup': ({ injectRoute }) => {
+      for (const [pattern, file] of Object.entries(PACKAGE_ROUTES)) {
+        injectRoute({ pattern, entrypoint: `./src/package-pages/${file}` });
+      }
+    },
+  },
+};
 
 export default defineConfig({
   // 'file' emits <slug>.html rather than <slug>/index.html, so the generated
@@ -22,5 +53,5 @@ export default defineConfig({
     preview: { allowedHosts: ['.ts.net'] },
   },
 
-  integrations: [react()],
+  integrations: [react(), ...(CONTENT_ONLY ? [] : [packageRoutes])],
 });

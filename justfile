@@ -46,9 +46,18 @@ dev: data content assets
 build: data content assets
     cd astro && npm run build
 
+# The content pages alone, with no package data -> astro/dist/ (src/lib/part.js).
+build-content: content assets
+    rm -f astro/public/packages/.htaccess  # Apache's, on an address the package build owns
+    cd astro && npm run build:content
+
 # Is everything nanoc would publish from this repo in the build? (run after build)
 parity:
     python3 -m pipeline.parity astro/dist
+
+# The same for `just build-content`, which must also hold nothing of the package build's.
+parity-content:
+    SITE_PART=content python3 -m pipeline.parity astro/dist
 
 # Importer and renderer tests.
 test:

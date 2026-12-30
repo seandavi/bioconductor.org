@@ -1,7 +1,7 @@
 // robots.txt (#33). The build emits it here (bioc.py does not copy upstream's
 // into astro/public/); otherwise the Worker falls through to the legacy
 // mirror's copy, which blocks /packages/release/ and /packages/devel/.
-import { versions } from '../lib/packages.js';
+import { liveVersions } from '../lib/packages.js';
 
 // Every numbered release there has ever been, derived from the version numbers
 // and NOT from the data on disk: CI builds from a snapshot holding only the two
@@ -11,7 +11,7 @@ import { versions } from '../lib/packages.js';
 // too: they are served at /packages/release|devel/ and their numbered URLs only
 // duplicate those (canonicals: #34).
 const FIRST_MAJOR_LAST_MINOR = { 1: 9, 2: 14 }; // 1.8-1.9, 2.0-2.14: frozen
-const newest = versions().at(-1);
+const { devel: newest } = liveVersions();
 const [newestMajor, newestMinor] = newest.split('.').map(Number);
 if (newestMajor !== 3) {
   // 3.x is the current major; when 4.0 appears this needs 3's last minor.
@@ -21,7 +21,8 @@ const range = (n, from = 0) => Array.from({ length: n - from + 1 }, (_, i) => fr
 const numbered = [
   ...range(FIRST_MAJOR_LAST_MINOR[1], 8).map((m) => `1.${m}`),
   ...range(FIRST_MAJOR_LAST_MINOR[2]).map((m) => `2.${m}`),
-  ...range(newestMinor).map((m) => `3.${m}`),
+  // One past devel: the next version's pages can be built ahead of release day.
+  ...range(newestMinor + 1).map((m) => `3.${m}`),
 ];
 
 const disallow = [
