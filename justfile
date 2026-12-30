@@ -31,8 +31,9 @@ content:
 # and the gitlog feeds went with /developers/gitlog/.
 assets:
     mkdir -p astro/public
-    rsync -a --delete --exclude /robots.txt --exclude '/developers/rss-feeds/gitlog*.xml' assets/ astro/public/
-    rsync -a --prune-empty-dirs --exclude '*.md' --exclude '*.html' --exclude '*.haml' --exclude '*.yaml' --exclude /style/ --exclude /sitemap.xml content/ astro/public/
+    find astro/public/ -mindepth 1 -delete
+    tar -C assets --anchored --exclude=./robots.txt --exclude='./developers/rss-feeds/gitlog*.xml' -cf - . | tar -C astro/public -xf -
+    cd content && find . ! -type d ! -name '*.md' ! -name '*.html' ! -name '*.haml' ! -name '*.yaml' ! -path './style/*' ! -path ./sitemap.xml -print0 | tar --null -T - -cf - | tar -C ../astro/public -xf -
 
 # Install Astro's dependencies.
 install:
