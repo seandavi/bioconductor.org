@@ -50,6 +50,7 @@ build: data content assets
 build-content: content assets
     rm -f astro/public/packages/.htaccess  # Apache's, on an address the package build owns
     cd astro && npm run build:content
+    cp astro/content-redirects astro/dist/_redirects
 
 # Is everything nanoc would publish from this repo in the build? (run after build)
 parity:
