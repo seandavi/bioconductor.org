@@ -30,10 +30,7 @@ content:
 # sit beside pages in content/. robots.txt is generated (src/pages/robots.txt.js),
 # and the gitlog feeds went with /developers/gitlog/.
 assets:
-    mkdir -p astro/public
-    find astro/public/ -mindepth 1 -delete
-    tar -C assets --anchored --exclude=./robots.txt --exclude='./developers/rss-feeds/gitlog*.xml' -cf - . | tar -C astro/public -xf -
-    cd content && find . ! -type d ! -name '*.md' ! -name '*.html' ! -name '*.haml' ! -name '*.yaml' ! -path './style/*' ! -path ./sitemap.xml -print0 | tar --null -T - -cf - | tar -C ../astro/public -xf -
+    python3 -m pipeline.assets
 
 # Install Astro's dependencies.
 install:
