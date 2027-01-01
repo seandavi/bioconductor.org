@@ -128,7 +128,7 @@ jobs:
           ./lychee --offline --root-dir "$PWD/dist" --no-progress \
             --exclude 'packages/[0-9.]+/(bioc|data|workflows)/' \
             --exclude 'packages/(release|devel|stats)(/|$)' --exclude '/shields/' \
-            --exclude '/checkResults$' --exclude '/dashboard$' \
+            --exclude '/checkResults$' \
             --exclude '/about/annual-reports$' \
             --exclude 'support\.bioconductor\.org' \
             dist/index.html dist/install/index.html dist/about/index.html \
