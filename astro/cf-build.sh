@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # The build command of Cloudflare Workers Builds, run from the repository root.
 set -euo pipefail
+case "${PACKAGES_WORKER:-}" in
+  '' | bioc-packages | bioc-packages-dev) ;;
+  *) echo "PACKAGES_WORKER must be bioc-packages or bioc-packages-dev, not $PACKAGES_WORKER" >&2; exit 1 ;;
+esac
 python3 -m venv /tmp/build
 /tmp/build/bin/pip install -q pyyaml rust-just
 export PATH="/tmp/build/bin:$PATH"
