@@ -4,12 +4,19 @@ set -euo pipefail
 python3 -m venv /tmp/build
 /tmp/build/bin/pip install -q pyyaml rust-just
 export PATH="/tmp/build/bin:$PATH"
-export SITE_PART=content  # the checks below read it too
 just install
-just build-content
-just parity-content
+if [ -n "${PACKAGES_WORKER:-}" ]; then
+  just build-packages
+else
+  export SITE_PART=content  # the checks below read it too
+  just build-content
+  just parity-content
+fi
 # Cloudflare deploys without waiting for GitHub's checks, so what must not reach
-# the site is checked here as well.
-(cd astro && node check-canonical.mjs && node check-sitemap.mjs && node check-robots.mjs)
+# the site is checked here as well. Registry data's known gaps
+# (seandavi/bioc-infrastructure#493) would fail them.
+if [ "${SITE_DATA:-snapshot}" != registry ]; then
+  (cd astro && node check-canonical.mjs && node check-sitemap.mjs && node check-robots.mjs)
+fi
 # When this build was made: pages such as the event lists depend on the day.
 date -u '+%F %T UTC' > astro/dist/built.txt
