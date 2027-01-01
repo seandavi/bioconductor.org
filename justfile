@@ -50,6 +50,11 @@ build-content: content assets
     cd astro && npm run build:content
     cp astro/content-redirects astro/dist/_redirects
 
+# The package pages, search, /next/ and what changes with them -> astro/dist/: a
+# full build, indexed, with the rest then removed (pipeline/split.py).
+build-packages: build
+    python3 -m pipeline.split prune astro/dist
+
 # Is everything nanoc would publish from this repo in the build? (run after build)
 parity:
     python3 -m pipeline.parity astro/dist
@@ -57,6 +62,14 @@ parity:
 # The same for `just build-content`, which must also hold nothing of the package build's.
 parity-content:
     SITE_PART=content python3 -m pipeline.parity astro/dist
+
+# Do the content and package builds add up to the full one? Makes them in split/; package data is fetched once.
+parity-packages:
+    rm -rf split && mkdir split
+    SITE_PART= just build && mv astro/dist split/full
+    cp -R split/full split/packages && python3 -m pipeline.split prune split/packages
+    just build-content && mv astro/dist split/content
+    python3 -m pipeline.split check split/full split/content split/packages
 
 # Importer and renderer tests.
 test:
