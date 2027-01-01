@@ -35,4 +35,6 @@ node_modules/
 /astro/public
 /astro/dist
 /astro/.astro
+# The three builds `just parity-packages` compares.
+/split/
 __pycache__/

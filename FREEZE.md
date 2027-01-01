@@ -42,8 +42,8 @@ undone.
    git rm -r layouts pipeline/content.py pipeline/courses.py pipeline/freeze.py \
      pipeline/test_content.py pipeline/test_courses.py
    ```
-   - `justfile`: delete the `content` recipe, and drop it from `dev`, `build`
-     and `build-content`.
+   - `justfile`: delete the `content` recipe, and drop it from `dev`, `build`,
+     `build-content` and `build-packages`.
    - `.github/workflows/astro.yml`: delete the "Freeze dry run" step, and
      publish `astro/dist` where the publish steps name `$RUNNER_TEMP/dist`.
    - `AGENTS.md` and `README.md`: remove the "until the cutover" notes.
