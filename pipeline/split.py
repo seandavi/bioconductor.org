@@ -8,11 +8,11 @@ Pagefind has indexed it. Search covers the content pages and the sitemap lists
 them, so both need those pages rendered, which takes seconds of the build.
 """
 
-import gzip
-import json
 import os
 import re
 import sys
+
+import yaml
 
 from pipeline.parity import PACKAGE_BUILD
 
@@ -26,10 +26,10 @@ SHARED = {
 }
 # Not equal to the full build's by design: only in the content build.
 CONTENT_DIFFERS = re.compile(r"^/sitemap[\w-]*\.xml$")
-# Differ between any two builds: live registry data, live mirror probes, and
-# Pagefind's hashes.
-VOLATILE = re.compile(r"^/next(/|\.html$)|^/BioC_mirrors\.csv$|^/pagefind/pagefind-entry\.json$")
-HASHED_NAME = re.compile(r"^/pagefind/.*\.pf_\w+$")
+# Differs between any two builds: live mirror probes.
+VOLATILE = re.compile(r"^/BioC_mirrors\.csv$")
+# Fewer software packages than this is missing data: 3.24 and 3.25 have about 2,500 each.
+MIN_SOFTWARE = 1000
 # Cloudflare's limits for a Worker's static assets.
 MAX_FILES, MAX_BYTES = 100_000, 25 * 1024 * 1024
 
@@ -49,10 +49,27 @@ def files(dist):
             for d, _, fns in os.walk(dist) for fn in fns}
 
 
+def incomplete(dist, config="config.yaml"):
+    """What a package build must have and this one lacks: both live versions, in full."""
+    with open(config) as fh:
+        cfg = yaml.safe_load(fh)
+    out = []
+    for v in (str(cfg["release_version"]), str(cfg["devel_version"])):
+        pages = os.path.join(dist, "packages", v)
+        software = os.path.join(pages, "bioc", "html")
+        n = len(os.listdir(software)) if os.path.isdir(software) else 0
+        if not os.path.isfile(os.path.join(pages, "BiocViews.html")) or n < MIN_SOFTWARE:
+            out.append("%s: no BiocViews.html, or only %d software packages" % (v, n))
+    return out
+
+
 def prune(dist):
     # Pruning first would leave the content pages out of the search index.
     if not os.path.isfile(os.path.join(dist, "pagefind", "pagefind.js")):
         sys.exit("[split] %s is not an indexed build; not pruning it" % dist)
+    # As when config.yaml names a new devel before the package data has it.
+    if missing := incomplete(dist):
+        sys.exit("[split] not a complete build; not pruning it: " + "; ".join(missing))
     for path, file in files(dist).items():
         if not owned(path):
             os.remove(file)
@@ -80,20 +97,9 @@ def read(file, path):
     return data
 
 
-def indexed(dist):
-    """What Pagefind indexed: one record (url, text, filters) per page."""
-    records = []
-    for path, file in files(dist).items():
-        if path.startswith("/pagefind/fragment/"):
-            with open(file, "rb") as fh:
-                data = gzip.decompress(fh.read())
-            records.append(json.loads(data[data.index(b"{"):]))
-    return sorted(records, key=lambda r: r["url"])
-
-
 def problems(full, content, packages):
     trees = {"full": files(full), "content": files(content), "packages": files(packages)}
-    paths = {k: {p for p in v if not HASHED_NAME.match(p)} for k, v in trees.items()}
+    paths = {k: set(v) for k, v in trees.items()}
     either = paths["content"] | paths["packages"]
     out = ["in neither build: " + p for p in paths["full"] - either]
     out += ["not in the full build: " + p for p in either - paths["full"]
@@ -101,6 +107,7 @@ def problems(full, content, packages):
     out += ["in both builds: " + p for p in paths["content"] & paths["packages"] if not shared(p)]
     # Coverage alone would accept these coming from the content build.
     out += ["missing from the package build: " + p for p in paths["full"] - paths["packages"] if owned(p)]
+    out += ["the content build's, in the package build: " + p for p in paths["packages"] if not owned(p)]
     for part in ("content", "packages"):
         for p in paths[part] & paths["full"]:
             if VOLATILE.match(p) or (part == "content" and CONTENT_DIFFERS.match(p)):
@@ -111,21 +118,19 @@ def problems(full, content, packages):
             out.append("%s build has %d files, over %d" % (part, len(trees[part]), MAX_FILES))
         out += ["%s build: over 25 MiB: %s" % (part, p)
                 for p, f in trees[part].items() if os.path.getsize(f) > MAX_BYTES]
-    if indexed(packages) != indexed(full):
-        out.append("search: the package build's index does not hold the same pages as the full build's")
     return sorted(out)
 
 
 def check(full, content, packages):
+    for dist in (full, content, packages):
+        if not files(dist):
+            sys.exit("[split] no build in %s" % dist)
     found = problems(full, content, packages)
     for name, dist in (("full", full), ("content", content), ("packages", packages)):
         sizes = {p: os.path.getsize(f) for p, f in files(dist).items()}
         largest = max(sizes, key=sizes.get)
         print("[split] %s: %d files, largest %.1f MiB %s"
               % (name, len(sizes), sizes[largest] / 2**20, largest), file=sys.stderr)
-    urls = [r["url"] for r in indexed(packages)]
-    print("[split] search: %d pages indexed, %d of them not under /packages/"
-          % (len(urls), sum(not u.startswith("/packages/") for u in urls)), file=sys.stderr)
     print("[split] in both builds: %d paths"
           % len(files(content).keys() & files(packages).keys()), file=sys.stderr)
     for pattern, reason in SHARED.items():

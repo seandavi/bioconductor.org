@@ -1,8 +1,8 @@
-import gzip
 import os
 import shutil
 import tempfile
 import unittest
+from unittest import mock
 
 from pipeline import split
 from pipeline.test_parity import touch
@@ -25,10 +25,11 @@ class Split(unittest.TestCase):
         self.full, self.content, self.packages = (os.path.join(tmp.name, d) for d in ("full", "content", "packages"))
         for rel in OWNED + CONTENT:
             touch(self.full, rel, rel)
-        os.makedirs(os.path.join(self.full, "pagefind/fragment"))
-        with open(os.path.join(self.full, FRAGMENT), "wb") as fh:
-            fh.write(gzip.compress(b'pagefind_dcd{"url":"/help/faq/"}'))
+        touch(self.full, FRAGMENT, "search")
         shutil.copytree(self.full, self.packages)
+        complete = mock.patch.object(split, "incomplete", return_value=[])
+        complete.start()
+        self.addCleanup(complete.stop)
         split.prune(self.packages)
         for rel in CONTENT + ["_astro/x.js", "config.yaml", "robots.txt"]:
             touch(self.content, rel, rel)
@@ -46,6 +47,15 @@ class Split(unittest.TestCase):
             split.prune(self.full)
         self.assertIn("index.html", names(self.full))
 
+    def test_a_live_version_without_its_pages_is_incomplete(self):
+        mock.patch.stopall()
+        config = os.path.join(self.full, "config.yaml")
+        touch(self.full, "config.yaml", 'release_version: "3.24"\ndevel_version: "3.25"\n')
+        touch(self.full, "packages/3.24/bioc/html/a.html", "a")
+        with mock.patch.object(split, "MIN_SOFTWARE", 1):
+            found = split.incomplete(self.full, config)
+        self.assertEqual([f[:4] for f in found], ["3.25"])
+
     def test_builds_that_add_up(self):
         touch(self.packages, "packages/3.24/BiocViews.html", '<astro-island uid="Ab1" x>')
         touch(self.full, "packages/3.24/BiocViews.html", '<astro-island uid="Zz9" x>')
@@ -59,12 +69,17 @@ class Split(unittest.TestCase):
         touch(self.content, "_astro/client.linked.js")
         touch(self.packages, "config.yaml", "stale")
         os.remove(os.path.join(self.packages, FRAGMENT))
+        touch(self.packages, "help/extra.html")
+        touch(self.full, "help/extra.html")
         self.assertEqual(split.problems(self.full, self.content, self.packages), [
             "content build differs from the full build: /index.html",
+            "content build differs from the full build: /next.html",
             "in both builds: /next.html",
             "in neither build: /help/faq/index.html",
+            "in neither build: /%s" % FRAGMENT,
+            "missing from the package build: /%s" % FRAGMENT,
             "missing from the package build: /robots.txt",
             "not in the full build: /_astro/client.linked.js",
             "packages build differs from the full build: /config.yaml",
-            "search: the package build's index does not hold the same pages as the full build's",
+            "the content build's, in the package build: /help/extra.html",
         ])
